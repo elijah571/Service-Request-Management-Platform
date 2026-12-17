@@ -549,7 +549,7 @@ export const openApiDocument = {
                         {
                           type: "object",
                           properties: {
-                            timeline: {
+                            events: {
                               type: "array",
                               items: { $ref: "#/components/schemas/TimelineEvent" },
                             },

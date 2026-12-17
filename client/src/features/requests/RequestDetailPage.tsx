@@ -81,7 +81,8 @@ export function RequestDetailPage() {
     }
   }
   function lastActor(): string {
-    const ev = query.data?.events?.[query.data.events.length - 1];
+    const events = query.data?.events ?? [];
+    const ev = events[events.length - 1];
     return ev ? ev.actor.name : "Someone";
   }
 
@@ -137,7 +138,7 @@ export function RequestDetailPage() {
                   <h2 className="text-[15px] font-semibold text-ink">Activity</h2>
                   <span className="text-[12.5px] text-ink-2">Newest first</span>
                 </div>
-                <ActivityFeed events={req.events} />
+                <ActivityFeed events={req.events ?? []} />
               </PanelBody>
             </Panel>
           </div>
