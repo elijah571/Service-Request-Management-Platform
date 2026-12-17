@@ -52,6 +52,34 @@ development, for the author to review and complete.
 - Vite dev server proxies `/api` to the API (same shape as the Vercel rewrite).
 - Smoke-tested end to end through the proxy (register → me → create request).
 
+## Phase 8 — Frontend rebuild to UI/UX spec (generated, reviewed)
+- Rebuilt `client/` to the SRM UI/UX design spec: Tailwind v4 `@theme` tokens,
+  IBM Plex fonts, Radix primitives, React Router v7 (`createBrowserRouter`),
+  TanStack Query, react-hook-form + zod, lucide icons, MSW mock backend.
+- Design system components (Button, fields, StatusPill, PrioritySignal,
+  JourneyRail, ActivityFeed, LedgerStrip, StatusBars, FilterChip, Modal, Toast…).
+- Full auth flow incl. email verification, password reset, set-password,
+  account settings and delete — these endpoints are NOT in the backend yet;
+  the client is built to the frontend prompt's §9 contract and runs fully
+  against MSW mocks. See "Backend/frontend contract gap" below.
+- Single-flight refresh (Web Locks) with retry; role-scoped navigation; URL-
+  synced list filters; journey rail + "what happens next" computed in-browser.
+- 30 Vitest/RTL tests (journey, transitions, nextStep, code input, refresh
+  single-flight, report validation + idempotency reuse, delete-409 parser,
+  RoleGuard). `npm run build` and `npm test` pass.
+
+## Backend/frontend contract gap (needs a human decision)
+The frontend prompt's API contract is broader than the implemented backend. The
+client uses, but the server does NOT yet provide:
+- `POST /auth/email/verify`, `/auth/email/resend`, `/auth/password/forgot`,
+  `/auth/password/verify-code`, `/auth/password/reset`, `PATCH /auth/password`,
+  `DELETE /auth/account`.
+- Fields: `user.emailVerified`, `user.mustChangePassword`, `request.latestNote`,
+  `staff.pendingCount`; register returns `{ email, verificationRequired }`
+  (current backend returns a session), and the UI expects a verify step.
+Options: (a) keep the frontend on MSW mocks for demo (current state), or
+(b) extend the backend to match. Not done silently — flagged per the prompt.
+
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.

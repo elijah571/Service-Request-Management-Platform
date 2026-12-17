@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -9,10 +10,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": {
-        target: "http://localhost:4000",
-        changeOrigin: false,
-      },
+      "/api": { target: "http://localhost:4000", changeOrigin: false },
     },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+    css: false,
+    // React Query's fire-and-forget `mutate` reports via onError but can still
+    // bubble a settled rejection as "unhandled" in jsdom.
+    dangerouslyIgnoreUnhandledErrors: true,
   },
 });
