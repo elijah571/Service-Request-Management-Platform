@@ -36,6 +36,7 @@ async function main() {
       email,
       passwordHash: await hashPassword(password),
       role: "ADMIN",
+      emailVerified: true,
     },
   });
   logger.info(`Created admin account ${email}`);

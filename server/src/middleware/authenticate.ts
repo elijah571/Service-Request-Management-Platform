@@ -12,6 +12,9 @@ export interface AuthUser {
   email: string;
   name: string;
   role: UserRole;
+  emailVerified: boolean;
+  mustChangePassword: boolean;
+  createdAt: Date;
 }
 
 /**
@@ -27,9 +30,12 @@ export const authenticate: RequestHandler = async (req, res, next) => {
 
   const user = await prisma.user.findUnique({
     where: { id: sub },
-    select: { id: true, email: true, name: true, role: true },
+    select: {
+      id: true, email: true, name: true, role: true,
+      emailVerified: true, mustChangePassword: true, createdAt: true, deletedAt: true,
+    },
   });
-  if (!user) throw AppError.unauthorized();
+  if (!user || user.deletedAt) throw AppError.unauthorized();
 
   res.locals.user = user;
   next();

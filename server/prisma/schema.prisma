@@ -61,23 +61,51 @@ enum EventType {
   @@map("event_type")
 }
 
-model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String   @db.VarChar(120)
-  email        String   @unique @db.VarChar(255)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
-  role         UserRole @default(CUSTOMER)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+enum VerificationPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  RESET_TOKEN
 
-  submittedRequests ServiceRequest[] @relation("CustomerRequests")
-  assignedRequests  ServiceRequest[] @relation("AssignedRequests")
-  eventsActed       RequestEvent[]   @relation("EventActor")
-  eventsFrom        RequestEvent[]   @relation("EventFromAssignee")
-  eventsTo          RequestEvent[]   @relation("EventToAssignee")
+  @@map("verification_purpose")
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String    @db.VarChar(120)
+  email              String    @unique @db.VarChar(255)
+  passwordHash       String    @map("password_hash") @db.VarChar(255)
+  role               UserRole  @default(CUSTOMER)
+  emailVerified      Boolean   @default(false) @map("email_verified")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  submittedRequests ServiceRequest[]   @relation("CustomerRequests")
+  assignedRequests  ServiceRequest[]   @relation("AssignedRequests")
+  eventsActed       RequestEvent[]     @relation("EventActor")
+  eventsFrom        RequestEvent[]     @relation("EventFromAssignee")
+  eventsTo          RequestEvent[]     @relation("EventToAssignee")
   refreshTokens     RefreshToken[]
+  verificationCodes VerificationCode[]
 
   @@map("users")
+}
+
+model VerificationCode {
+  id         String              @id @default(uuid()) @db.Uuid
+  userId     String              @map("user_id") @db.Uuid
+  purpose    VerificationPurpose
+  codeHash   String              @map("code_hash") @db.Char(64)
+  attempts   Int                 @default(0)
+  expiresAt  DateTime            @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime?           @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("verification_codes")
 }
 
 model ServiceRequest {
@@ -92,6 +120,7 @@ model ServiceRequest {
   assigneeId     String?         @map("assignee_id") @db.Uuid
   version        Int             @default(1)
   idempotencyKey String?         @map("idempotency_key") @db.Uuid
+  latestNote     String?         @map("latest_note") @db.VarChar(500)
   resolvedAt     DateTime?       @map("resolved_at") @db.Timestamptz(6)
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)

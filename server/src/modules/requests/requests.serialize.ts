@@ -37,6 +37,7 @@ export function serializeRequest(r: RequestWithRelations) {
     version: r.version,
     customer: r.customer,
     assignee: r.assignee,
+    latestNote: r.latestNote ?? null,
     resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),

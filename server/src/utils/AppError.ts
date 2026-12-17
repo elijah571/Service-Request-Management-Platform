@@ -6,10 +6,17 @@ export type ErrorCode =
   | 'FORBIDDEN_ORIGIN'
   | 'NOT_FOUND'
   | 'EMAIL_TAKEN'
+  | 'EMAIL_NOT_VERIFIED'
+  | 'INVALID_CODE'
+  | 'CODE_EXPIRED'
+  | 'RESET_TOKEN_INVALID'
+  | 'INVALID_CURRENT_PASSWORD'
+  | 'HAS_ACTIVE_REQUESTS'
   | 'INVALID_STATUS_TRANSITION'
   | 'VERSION_CONFLICT'
   | 'REQUEST_FINALIZED'
   | 'RATE_LIMITED'
+  | 'TOO_MANY_ATTEMPTS'
   | 'INTERNAL_ERROR'
   | 'SERVICE_UNAVAILABLE';
 
@@ -17,6 +24,10 @@ export interface ErrorDetail {
   field?: string;
   message: string;
 }
+
+// `details` is an array of field errors for VALIDATION_ERROR, or a small object
+// for codes that carry structured data (e.g. { attemptsLeft } / { count }).
+export type ErrorDetails = ErrorDetail[] | Record<string, unknown>;
 
 /**
  * Application error carrying an HTTP status, a stable code and optional field
@@ -26,12 +37,12 @@ export interface ErrorDetail {
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: ErrorCode;
-  readonly details?: ErrorDetail[];
+  readonly details?: ErrorDetails;
   // Marks errors that are safe to describe to the client. Everything else is
   // reported as a generic 500.
   readonly expose = true;
 
-  constructor(statusCode: number, code: ErrorCode, message: string, details?: ErrorDetail[]) {
+  constructor(statusCode: number, code: ErrorCode, message: string, details?: ErrorDetails) {
     super(message);
     this.name = 'AppError';
     this.statusCode = statusCode;
@@ -40,7 +51,7 @@ export class AppError extends Error {
     Error.captureStackTrace?.(this, AppError);
   }
 
-  static badRequest(code: ErrorCode, message: string, details?: ErrorDetail[]) {
+  static badRequest(code: ErrorCode, message: string, details?: ErrorDetails) {
     return new AppError(400, code, message, details);
   }
 
@@ -70,6 +81,34 @@ export class AppError extends Error {
 
   static emailTaken(message = 'An account with this email already exists') {
     return new AppError(409, 'EMAIL_TAKEN', message);
+  }
+
+  static emailNotVerified(message = 'Verify your email to continue') {
+    return new AppError(403, 'EMAIL_NOT_VERIFIED', message);
+  }
+
+  static invalidCode(attemptsLeft: number, message = "That code isn't right") {
+    return new AppError(400, 'INVALID_CODE', message, { attemptsLeft });
+  }
+
+  static codeExpired(message = 'This code has expired') {
+    return new AppError(400, 'CODE_EXPIRED', message);
+  }
+
+  static resetTokenInvalid(message = 'That reset link has expired') {
+    return new AppError(400, 'RESET_TOKEN_INVALID', message);
+  }
+
+  static invalidCurrentPassword(message = 'Your current password is incorrect') {
+    return new AppError(400, 'INVALID_CURRENT_PASSWORD', message);
+  }
+
+  static hasActiveRequests(count: number, message = 'You have open requests') {
+    return new AppError(409, 'HAS_ACTIVE_REQUESTS', message, { count });
+  }
+
+  static tooManyAttempts(message = 'Too many attempts. Request a new code') {
+    return new AppError(429, 'TOO_MANY_ATTEMPTS', message);
   }
 
   static invalidTransition(message = 'That status change is not allowed') {

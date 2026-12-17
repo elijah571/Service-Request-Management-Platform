@@ -2,8 +2,19 @@ import request from "supertest";
 import type { Express } from "express";
 import { prisma } from "../../src/lib/prisma";
 import { hashPassword } from "../../src/lib/password";
+import { outbox } from "../../src/lib/email";
 import type { UserRole } from "../../src/generated/prisma/client";
 import { parseSetCookie, cookieHeader, type CookieJar } from "./http";
+
+// Reads the most recent 6-digit code emailed to an address (from the test outbox).
+export function latestCodeFor(email: string): string | null {
+  for (let i = outbox.length - 1; i >= 0; i--) {
+    if (outbox[i]!.to.toLowerCase() === email.toLowerCase()) {
+      return /\b(\d{6})\b/.exec(outbox[i]!.text)?.[1] ?? null;
+    }
+  }
+  return null;
+}
 
 interface SeedUserInput {
   name?: string;
@@ -22,6 +33,7 @@ export async function createUser(input: SeedUserInput) {
       email: input.email.trim().toLowerCase(),
       passwordHash: await hashPassword(password),
       role: input.role ?? "CUSTOMER",
+      emailVerified: true,
     },
   });
   return { user, password };

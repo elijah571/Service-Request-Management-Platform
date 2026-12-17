@@ -107,6 +107,14 @@ export async function revokeFamily(familyId: string): Promise<void> {
   });
 }
 
+// Revokes all of a user's sessions (password reset/change, account deletion).
+export async function revokeAllForUser(userId: string): Promise<void> {
+  await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
 // Logout: revoke the whole family the presented token belongs to. Missing or
 // unknown tokens are ignored so logout is idempotent.
 export async function revokeSession(rawToken: string | undefined): Promise<void> {
