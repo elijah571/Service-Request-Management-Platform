@@ -1,20 +1,20 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
-import { AppError, type ErrorDetail } from "../utils/AppError";
+import { AppError, type ErrorDetail, type ErrorDetails } from "../utils/AppError";
 import { logger } from "../lib/logger";
 
 interface ErrorBody {
   error: {
     code: string;
     message: string;
-    details?: ErrorDetail[];
+    details?: ErrorDetails;
   };
 }
 
 function body(
   code: string,
   message: string,
-  details?: ErrorDetail[],
+  details?: ErrorDetails,
 ): ErrorBody {
   return { error: { code, message, ...(details ? { details } : {}) } };
 }

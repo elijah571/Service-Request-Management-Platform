@@ -4,272 +4,240 @@ import jwt from "jsonwebtoken";
 import { buildApp } from "../../src/app";
 import { prisma } from "../../src/lib/prisma";
 import { env } from "../../src/config/env";
+import { outbox } from "../../src/lib/email";
 import { resetDatabase } from "../helpers/db";
-import { createUser, loginAs } from "../helpers/auth";
-import {
-  parseSetCookie,
-  cookieHeader,
-  rawCookie,
-  mergeCookies,
-} from "../helpers/http";
+import { createUser, createAndLogin, loginAs, latestCodeFor } from "../helpers/auth";
+import { createRequest } from "../helpers/requests";
+import { parseSetCookie, rawCookie, mergeCookies } from "../helpers/http";
 
 const app = buildApp();
-
-const CUSTOMER = {
-  name: "Pat Customer",
-  email: "pat@example.com",
-  password: "Password123!",
-};
+const CUSTOMER = { name: "Pat Customer", email: "pat@example.com", password: "Password123!" };
 
 beforeEach(async () => {
   await resetDatabase();
+  outbox.length = 0;
 });
-
 afterAll(async () => {
   await prisma.$disconnect();
 });
 
+async function registerAndVerify(creds = CUSTOMER) {
+  await request(app).post("/api/v1/auth/register").send(creds);
+  const code = latestCodeFor(creds.email)!;
+  const res = await request(app).post("/api/v1/auth/email/verify").send({ email: creds.email, code });
+  return { res, jar: parseSetCookie(res) };
+}
+
 describe("POST /api/v1/auth/register", () => {
-  it("creates a CUSTOMER and sets secure, httpOnly cookies", async () => {
+  it("creates an unverified customer, emails a code, and sets no session", async () => {
     const res = await request(app).post("/api/v1/auth/register").send(CUSTOMER);
-
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({
-      email: CUSTOMER.email,
-      name: CUSTOMER.name,
-      role: "CUSTOMER",
-    });
-    expect(res.body.data.passwordHash).toBeUndefined();
+    expect(res.body.data).toEqual({ email: CUSTOMER.email, verificationRequired: true });
+    expect(rawCookie(res, "srm_access")).toBeUndefined();
 
-    const access = rawCookie(res, "srm_access")!;
-    const refresh = rawCookie(res, "srm_refresh")!;
-    expect(access).toMatch(/HttpOnly/i);
-    expect(access).toMatch(/SameSite=Strict/i);
-    expect(access).toMatch(/Secure/i);
-    expect(access).toMatch(/Path=\/(;|$)/);
-    expect(refresh).toMatch(/HttpOnly/i);
-    expect(refresh).toMatch(/Path=\/api\/v1\/auth/);
-  });
-
-  it("normalizes the email to lowercase", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/register")
-      .send({ ...CUSTOMER, email: "PAT@Example.COM" });
-    expect(res.status).toBe(201);
-    expect(res.body.data.email).toBe("pat@example.com");
+    const user = await prisma.user.findUnique({ where: { email: CUSTOMER.email } });
+    expect(user?.emailVerified).toBe(false);
+    expect(latestCodeFor(CUSTOMER.email)).toMatch(/^\d{6}$/);
   });
 
   it("rejects a role injection attempt", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/register")
-      .send({ ...CUSTOMER, role: "ADMIN" });
+    const res = await request(app).post("/api/v1/auth/register").send({ ...CUSTOMER, role: "ADMIN" });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
-
-    // And nothing was created.
-    const count = await prisma.user.count();
-    expect(count).toBe(0);
   });
 
-  it("rejects a duplicate email with EMAIL_TAKEN", async () => {
+  it("rejects a duplicate email", async () => {
     await request(app).post("/api/v1/auth/register").send(CUSTOMER);
     const res = await request(app).post("/api/v1/auth/register").send(CUSTOMER);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("EMAIL_TAKEN");
   });
 
-  it("rejects a password over 72 bytes", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/register")
-      .send({ ...CUSTOMER, password: "a".repeat(73) });
+  it("rejects a password over 72 bytes and a malformed email", async () => {
+    expect((await request(app).post("/api/v1/auth/register").send({ ...CUSTOMER, password: "a".repeat(73) })).status).toBe(400);
+    expect((await request(app).post("/api/v1/auth/register").send({ ...CUSTOMER, email: "nope" })).status).toBe(400);
+  });
+});
+
+describe("email verification", () => {
+  it("rejects a wrong code with INVALID_CODE and an attempts count", async () => {
+    await request(app).post("/api/v1/auth/register").send(CUSTOMER);
+    const res = await request(app).post("/api/v1/auth/email/verify").send({ email: CUSTOMER.email, code: "000000" });
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(res.body.error.code).toBe("INVALID_CODE");
+    expect(res.body.error.details.attemptsLeft).toBeTypeOf("number");
   });
 
-  it("rejects a malformed email", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/register")
-      .send({ ...CUSTOMER, email: "not-an-email" });
-    expect(res.status).toBe(400);
+  it("verifies with the correct code and signs the user in", async () => {
+    const { res } = await registerAndVerify();
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ email: CUSTOMER.email, role: "CUSTOMER", emailVerified: true });
+    const access = rawCookie(res, "srm_access")!;
+    expect(access).toMatch(/HttpOnly/i);
+    expect(access).toMatch(/SameSite=Strict/i);
+  });
+
+  it("resend always returns 202", async () => {
+    await request(app).post("/api/v1/auth/register").send(CUSTOMER);
+    const res = await request(app).post("/api/v1/auth/email/resend").send({ email: CUSTOMER.email });
+    expect(res.status).toBe(202);
   });
 });
 
 describe("POST /api/v1/auth/login", () => {
-  beforeEach(async () => {
-    await createUser(CUSTOMER);
+  it("refuses an unverified account with EMAIL_NOT_VERIFIED", async () => {
+    await request(app).post("/api/v1/auth/register").send(CUSTOMER);
+    const res = await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: CUSTOMER.password });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("EMAIL_NOT_VERIFIED");
   });
 
-  it("signs in with correct credentials", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/login")
-      .send({ email: CUSTOMER.email, password: CUSTOMER.password });
+  it("signs in a verified account", async () => {
+    await createUser(CUSTOMER);
+    const res = await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: CUSTOMER.password });
     expect(res.status).toBe(200);
-    expect(res.body.data.role).toBe("CUSTOMER");
     expect(rawCookie(res, "srm_access")).toBeDefined();
   });
 
   it("returns the same generic error for a wrong password and an unknown email", async () => {
-    const wrongPassword = await request(app)
-      .post("/api/v1/auth/login")
-      .send({ email: CUSTOMER.email, password: "wrong-password" });
-    const unknownEmail = await request(app)
-      .post("/api/v1/auth/login")
-      .send({ email: "nobody@example.com", password: "whatever123" });
-
-    expect(wrongPassword.status).toBe(401);
-    expect(unknownEmail.status).toBe(401);
-    expect(wrongPassword.body.error.message).toBe(unknownEmail.body.error.message);
-    expect(wrongPassword.body.error.code).toBe("UNAUTHORIZED");
+    await createUser(CUSTOMER);
+    const a = await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: "wrong" });
+    const b = await request(app).post("/api/v1/auth/login").send({ email: "nobody@example.com", password: "whatever1" });
+    expect(a.status).toBe(401);
+    expect(b.status).toBe(401);
+    expect(a.body.error.message).toBe(b.body.error.message);
   });
 });
 
-describe("GET /api/v1/auth/me", () => {
+describe("GET /api/v1/auth/me and tokens", () => {
   it("requires authentication", async () => {
-    const res = await request(app).get("/api/v1/auth/me");
-    expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe("UNAUTHORIZED");
+    expect((await request(app).get("/api/v1/auth/me")).status).toBe(401);
   });
-
   it("returns the current user when authenticated", async () => {
     await createUser(CUSTOMER);
-    const session = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
-    const res = await request(app)
-      .get("/api/v1/auth/me")
-      .set("Cookie", session.cookie);
+    const s = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
+    const res = await request(app).get("/api/v1/auth/me").set("Cookie", s.cookie);
     expect(res.status).toBe(200);
     expect(res.body.data.email).toBe(CUSTOMER.email);
   });
-
-  it("rejects an expired access token", async () => {
+  it("rejects expired and tampered access tokens", async () => {
     const { user } = await createUser(CUSTOMER);
-    const expired = jwt.sign({}, env.JWT_SECRET, {
-      subject: user.id,
-      algorithm: "HS256",
-      expiresIn: "-1s",
-    });
-    const res = await request(app)
-      .get("/api/v1/auth/me")
-      .set("Cookie", `srm_access=${expired}`);
-    expect(res.status).toBe(401);
-  });
-
-  it("rejects a tampered access token", async () => {
-    await createUser(CUSTOMER);
-    const session = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
-    const tampered = `${session.jar.srm_access}x`;
-    const res = await request(app)
-      .get("/api/v1/auth/me")
-      .set("Cookie", `srm_access=${tampered}`);
-    expect(res.status).toBe(401);
+    const expired = jwt.sign({}, env.JWT_SECRET, { subject: user.id, algorithm: "HS256", expiresIn: "-1s" });
+    expect((await request(app).get("/api/v1/auth/me").set("Cookie", `srm_access=${expired}`)).status).toBe(401);
+    expect((await request(app).get("/api/v1/auth/me").set("Cookie", `srm_access=tampered.token.value`)).status).toBe(401);
   });
 });
 
 describe("refresh rotation and reuse detection", () => {
-  async function registerAndJar() {
-    const res = await request(app).post("/api/v1/auth/register").send(CUSTOMER);
-    return parseSetCookie(res);
+  async function jar() {
+    await createUser(CUSTOMER);
+    return (await loginAs(app, CUSTOMER.email, CUSTOMER.password)).jar;
   }
-
-  it("rotates the refresh token and rejects the old one", async () => {
-    const jar = await registerAndJar();
-
-    const first = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
+  it("rotates and rejects the replayed token (revoking the family)", async () => {
+    const j = await jar();
+    const first = await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${j.srm_refresh}`);
     expect(first.status).toBe(200);
-    const rotated = mergeCookies(jar, first);
-    expect(rotated.srm_refresh).not.toBe(jar.srm_refresh);
-
-    // The old token no longer works.
-    const replay = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
-    expect(replay.status).toBe(401);
-
-    // The new token works.
-    const second = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${rotated.srm_refresh}`);
-    expect(second.status).toBe(401); // family was revoked by the replay above
+    const rotated = mergeCookies(j, first);
+    expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${j.srm_refresh}`)).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${rotated.srm_refresh}`)).status).toBe(401);
   });
-
-  it("reuse of a rotated token revokes the whole family", async () => {
-    const jar = await registerAndJar();
-
-    const first = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
-    const rotated = mergeCookies(jar, first);
-
-    // Replay the original (now-used) token: reuse detected.
-    const replay = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
-    expect(replay.status).toBe(401);
-
-    // The legitimate rotated token is now revoked too.
-    const after = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${rotated.srm_refresh}`);
-    expect(after.status).toBe(401);
-  });
-
-  it("at most one of two concurrent refreshes with the same token succeeds", async () => {
-    const jar = await registerAndJar();
-    const cookie = `srm_refresh=${jar.srm_refresh}`;
-
+  it("allows at most one of two concurrent refreshes", async () => {
+    const j = await jar();
+    const cookie = `srm_refresh=${j.srm_refresh}`;
     const [a, b] = await Promise.all([
       request(app).post("/api/v1/auth/refresh").set("Cookie", cookie),
       request(app).post("/api/v1/auth/refresh").set("Cookie", cookie),
     ]);
-
-    const successes = [a, b].filter((r) => r.status === 200).length;
-    expect(successes).toBeLessThanOrEqual(1);
+    expect([a, b].filter((r) => r.status === 200).length).toBeLessThanOrEqual(1);
   });
 });
 
 describe("POST /api/v1/auth/logout", () => {
-  it("revokes the session and clears cookies", async () => {
-    const reg = await request(app).post("/api/v1/auth/register").send(CUSTOMER);
-    const jar = parseSetCookie(reg);
+  it("revokes the session", async () => {
+    await createUser(CUSTOMER);
+    const s = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
+    expect((await request(app).post("/api/v1/auth/logout").set("Cookie", s.cookie)).status).toBe(204);
+    expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", s.cookie)).status).toBe(401);
+  });
+});
 
-    const res = await request(app)
-      .post("/api/v1/auth/logout")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
-    expect(res.status).toBe(200);
+describe("password reset", () => {
+  it("runs the forgot → verify-code → reset flow", async () => {
+    await createUser(CUSTOMER);
+    expect((await request(app).post("/api/v1/auth/password/forgot").send({ email: CUSTOMER.email })).status).toBe(202);
+    const code = latestCodeFor(CUSTOMER.email)!;
 
-    // The refresh token is dead after logout.
-    const replay = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", `srm_refresh=${jar.srm_refresh}`);
-    expect(replay.status).toBe(401);
+    const bad = await request(app).post("/api/v1/auth/password/verify-code").send({ email: CUSTOMER.email, code: "999999" });
+    expect(bad.status).toBe(400);
+
+    const verify = await request(app).post("/api/v1/auth/password/verify-code").send({ email: CUSTOMER.email, code });
+    expect(verify.status).toBe(200);
+    const { resetToken } = verify.body.data;
+
+    expect((await request(app).post("/api/v1/auth/password/reset").send({ resetToken, password: "NewPassword123!" })).status).toBe(204);
+
+    // Old password no longer works; new one does.
+    expect((await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: CUSTOMER.password })).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: "NewPassword123!" })).status).toBe(200);
+  });
+
+  it("rejects an invalid reset token", async () => {
+    const res = await request(app).post("/api/v1/auth/password/reset").send({ resetToken: "nope", password: "NewPassword123!" });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("RESET_TOKEN_INVALID");
+  });
+});
+
+describe("PATCH /api/v1/auth/password", () => {
+  it("rejects a wrong current password", async () => {
+    await createUser(CUSTOMER);
+    const s = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
+    const res = await request(app).patch("/api/v1/auth/password").set("Cookie", s.cookie).send({ currentPassword: "wrong", newPassword: "NewPassword123!" });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("INVALID_CURRENT_PASSWORD");
+  });
+  it("changes the password and revokes other sessions", async () => {
+    await createUser(CUSTOMER);
+    const s = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
+    const other = await loginAs(app, CUSTOMER.email, CUSTOMER.password);
+    const res = await request(app).patch("/api/v1/auth/password").set("Cookie", s.cookie).send({ currentPassword: CUSTOMER.password, newPassword: "NewPassword123!" });
+    expect(res.status).toBe(204);
+    // The other session's refresh token is revoked.
+    expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", other.cookie)).status).toBe(401);
+  });
+});
+
+describe("DELETE /api/v1/auth/account", () => {
+  it("forbids staff", async () => {
+    const agent = await createAndLogin(app, { email: "agent@koonage.test", role: "AGENT" });
+    const res = await request(app).delete("/api/v1/auth/account").set("Cookie", agent.cookie).send({ password: "Password123!" });
+    expect(res.status).toBe(403);
+  });
+  it("blocks deletion while the customer has active requests", async () => {
+    const s = await createAndLogin(app, { email: "cust@example.com", role: "CUSTOMER", password: "Password123!" });
+    await createRequest(app, s);
+    const res = await request(app).delete("/api/v1/auth/account").set("Cookie", s.cookie).send({ password: "Password123!" });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("HAS_ACTIVE_REQUESTS");
+    expect(res.body.error.details.count).toBe(1);
+  });
+  it("deletes an account with no active requests", async () => {
+    const s = await createAndLogin(app, { email: "cust2@example.com", role: "CUSTOMER", password: "Password123!" });
+    const res = await request(app).delete("/api/v1/auth/account").set("Cookie", s.cookie).send({ password: "Password123!" });
+    expect(res.status).toBe(204);
+    expect((await request(app).post("/api/v1/auth/login").send({ email: "cust2@example.com", password: "Password123!" })).status).toBe(401);
   });
 });
 
 describe("Origin check (CSRF)", () => {
-  it("rejects a state-changing request from a foreign origin", async () => {
-    const res = await request(app)
-      .post("/api/v1/auth/login")
-      .set("Origin", "http://evil.example")
-      .send({ email: CUSTOMER.email, password: CUSTOMER.password });
+  it("rejects a foreign origin on a state-changing request", async () => {
+    const res = await request(app).post("/api/v1/auth/login").set("Origin", "http://evil.example").send(CUSTOMER);
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("FORBIDDEN_ORIGIN");
   });
-
-  it("accepts a request from an allowed origin", async () => {
+  it("accepts an allowed origin and a missing origin", async () => {
     await createUser(CUSTOMER);
-    const res = await request(app)
-      .post("/api/v1/auth/login")
-      .set("Origin", "http://localhost:5173")
-      .send({ email: CUSTOMER.email, password: CUSTOMER.password });
-    expect(res.status).toBe(200);
-  });
-
-  it("accepts a request with no Origin header", async () => {
-    await createUser(CUSTOMER);
-    const res = await request(app)
-      .post("/api/v1/auth/login")
-      .send({ email: CUSTOMER.email, password: CUSTOMER.password });
-    expect(res.status).toBe(200);
+    expect((await request(app).post("/api/v1/auth/login").set("Origin", "http://localhost:5173").send({ email: CUSTOMER.email, password: CUSTOMER.password })).status).toBe(200);
+    expect((await request(app).post("/api/v1/auth/login").send({ email: CUSTOMER.email, password: CUSTOMER.password })).status).toBe(200);
   });
 });

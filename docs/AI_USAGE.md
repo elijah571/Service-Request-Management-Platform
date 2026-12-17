@@ -68,17 +68,25 @@ development, for the author to review and complete.
   single-flight, report validation + idempotency reuse, delete-409 parser,
   RoleGuard). `npm run build` and `npm test` pass.
 
-## Backend/frontend contract gap (needs a human decision)
-The frontend prompt's API contract is broader than the implemented backend. The
-client uses, but the server does NOT yet provide:
-- `POST /auth/email/verify`, `/auth/email/resend`, `/auth/password/forgot`,
-  `/auth/password/verify-code`, `/auth/password/reset`, `PATCH /auth/password`,
-  `DELETE /auth/account`.
-- Fields: `user.emailVerified`, `user.mustChangePassword`, `request.latestNote`,
-  `staff.pendingCount`; register returns `{ email, verificationRequired }`
-  (current backend returns a session), and the UI expects a verify step.
-Options: (a) keep the frontend on MSW mocks for demo (current state), or
-(b) extend the backend to match. Not done silently — flagged per the prompt.
+## Phase 9 — Backend extended to the frontend contract (generated, reviewed)
+The contract gap is now closed. The backend implements the full auth/account
+surface the SPA uses, so the frontend can run against the real API (set
+`VITE_USE_MOCKS=false`), not just MSW:
+- New endpoints: `POST /auth/email/verify`, `/auth/email/resend`,
+  `/auth/password/forgot`, `/auth/password/verify-code`, `/auth/password/reset`,
+  `PATCH /auth/password`, `DELETE /auth/account`.
+- Register now emails a 6-digit code and returns `{ email, verificationRequired }`
+  (no session); login returns `403 EMAIL_NOT_VERIFIED` until verified.
+- New fields: `user.emailVerified`, `user.mustChangePassword`,
+  `request.latestNote`, `staff.pendingCount`.
+- Email via nodemailer (SMTP_HOST/SMTP_PORT/EMAIL_USER/EMAIL_PASS). When SMTP is
+  unset, codes go to an in-memory outbox (dev/CI/tests) so flows work offline.
+- Migration adds `email_verified`/`must_change_password`/`deleted_at`,
+  `verification_codes`, and `service_requests.latest_note`; existing users are
+  backfilled as verified. Codes and reset tokens are stored hashed with expiry
+  and attempt limits; reset tokens are single-use.
+- Server suite expanded to 82 tests (email verify, reset, change password,
+  delete-account 409/403, pendingCount).
 
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures

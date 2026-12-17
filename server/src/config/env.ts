@@ -42,6 +42,19 @@ const EnvSchema = z.object({
   // Only needed by the seed script.
   SEED_ADMIN_EMAIL: z.string().email().optional(),
   SEED_ADMIN_PASSWORD: z.string().optional(),
+
+  // Email (SMTP). Optional: when unset, codes are logged instead of sent, which
+  // keeps local development and CI working without a mail server.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  EMAIL_USER: z.string().optional(),
+  EMAIL_PASS: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+
+  // Verification codes and reset tokens.
+  CODE_TTL_MINUTES: z.coerce.number().int().positive().default(10),
+  CODE_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -67,6 +80,8 @@ export const env = {
   corsOrigins: raw.CORS_ORIGIN.split(",")
     .map((o) => o.trim())
     .filter(Boolean),
+  // Email is "configured" only when the SMTP host and credentials are present.
+  emailConfigured: Boolean(raw.SMTP_HOST && raw.EMAIL_USER && raw.EMAIL_PASS),
 } as const;
 
 export type Env = typeof env;
