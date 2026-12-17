@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16
+    container_name: srm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srm
+      POSTGRES_PASSWORD: srm
+      POSTGRES_DB: srm
+    ports:
+      - "5544:5432"
+    volumes:
+      - srm_pgdata:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srm -d srm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  srm_pgdata:

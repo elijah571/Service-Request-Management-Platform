@@ -1,0 +1,61 @@
+import path from "node:path";
+import dotenv from "dotenv";
+import { z } from "zod";
+
+// Load the environment file that matches the current mode. Real environment
+// variables (as set on Render/Vercel) always win, so this is a no-op in
+// production where no .env file is present.
+const envFile = process.env.NODE_ENV === "test" ? ".env.test" : ".env";
+dotenv.config({ path: path.resolve(process.cwd(), envFile), override: false });
+
+const EnvSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
+  PORT: z.coerce.number().int().positive().default(4000),
+
+  // Number of proxy hops in front of the API, passed to Express `trust proxy`.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+
+  // The signing key for access tokens. A short secret is a real security hole,
+  // so the app refuses to start without a strong one.
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  ACCESS_TOKEN_TTL: z.string().default("15m"),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+
+  // Comma-separated allowlist of frontend origins (CORS + the Origin check).
+  CORS_ORIGIN: z.string().default("http://localhost:5173"),
+
+  // Only needed by the seed script.
+  SEED_ADMIN_EMAIL: z.string().email().optional(),
+  SEED_ADMIN_PASSWORD: z.string().optional(),
+});
+
+const parsed = EnvSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  // Never log values, only which keys are wrong.
+  const issues = parsed.error.issues
+    .map((i) => `  - ${i.path.join(".") || "(root)"}: ${i.message}`)
+    .join("\n");
+  // eslint-disable-next-line no-console
+  console.error(`Invalid environment configuration:\n${issues}`);
+  process.exit(1);
+}
+
+const raw = parsed.data;
+
+export const env = {
+  ...raw,
+  isProduction: raw.NODE_ENV === "production",
+  isTest: raw.NODE_ENV === "test",
+  isDevelopment: raw.NODE_ENV === "development",
+  // Parsed allowlist used by CORS and the Origin check.
+  corsOrigins: raw.CORS_ORIGIN.split(",")
+    .map((o) => o.trim())
+    .filter(Boolean),
+} as const;
+
+export type Env = typeof env;
