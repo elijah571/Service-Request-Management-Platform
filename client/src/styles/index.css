@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-ink: #15302a; /* text, primary buttons, nav rail */
+  --color-ink-2: #51625d; /* secondary text, labels */
+  --color-ink-3: #7d8c87; /* hints, placeholders */
+  --color-paper: #f3f5f4; /* app background */
+  --color-surface: #ffffff; /* panels, tables, inputs */
+  --color-line: #dce3e0; /* borders */
+  --color-line-2: #eaefed; /* inner dividers */
+  --color-rail-text: #c9d8d3; /* text on the ink rail */
+  --color-rail-avatar: #2c4a43;
+  --color-thead: #f8faf9; /* table header background */
+  --color-chart: #2e5c51; /* dashboard bars */
+  --color-urgent: #c2410c;
+  --color-accent-ok: #8fe0b0; /* success icon on dark toast */
+
+  --color-open: #2457d6;
+  --color-open-bg: #e9effc;
+  --color-open-text: #1d47b0;
+  --color-progress: #6b3fd4;
+  --color-progress-bg: #f0eafc;
+  --color-progress-text: #5530b0;
+  --color-hold: #c27803;
+  --color-hold-bg: #fcf1de;
+  --color-hold-text: #8a5300;
+  --color-resolved: #1f8a4c;
+  --color-resolved-bg: #e5f4ea;
+  --color-resolved-text: #17663a;
+  --color-closed: #6b7a86;
+  --color-closed-bg: #eceff2;
+  --color-closed-text: #48555f;
+  --color-cancelled: #c42b57;
+  --color-cancelled-bg: #fbe9ee;
+  --color-cancelled-text: #a1203f;
+
+  --radius-control: 6px; /* buttons, inputs, chips */
+  --radius-panel: 10px; /* panels, tables, cards */
+  --radius-modal: 12px;
+}
+
+html {
+  color: var(--color-ink);
+  background: var(--color-paper);
+}
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--color-ink);
+  border-radius: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

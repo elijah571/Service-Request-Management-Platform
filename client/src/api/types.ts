@@ -14,59 +14,74 @@ export type Category =
   | "ACCOUNT"
   | "BILLING"
   | "OTHER";
+export type EventType = "CREATED" | "STATUS_CHANGED" | "ASSIGNMENT_CHANGED";
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: Role;
-  createdAt?: string;
+  emailVerified: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
 }
 
-export interface UserRef {
+export interface UserSummary {
   id: string;
   name: string;
   email?: string;
+  role: Role;
+}
+
+export interface StaffMember extends UserSummary {
+  email: string;
+  pendingCount: number;
+  createdAt: string;
 }
 
 export interface ServiceRequest {
   id: string;
-  referenceNo: number;
-  reference: string;
+  reference: string; // "SR-00042"
   title: string;
   description: string;
   category: Category;
   priority: Priority;
   status: RequestStatus;
   version: number;
-  customer: UserRef | null;
-  assignee: UserRef | null;
+  customer: UserSummary; // email included for agents and admins only
+  assignee: UserSummary | null;
+  latestNote: string | null; // note of the most recent event, for list sub-lines
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface TimelineEvent {
+export interface RequestEvent {
   id: string;
-  type: "CREATED" | "STATUS_CHANGED" | "ASSIGNMENT_CHANGED";
+  type: EventType;
+  actor: UserSummary;
   fromStatus: RequestStatus | null;
   toStatus: RequestStatus | null;
-  fromAssignee: UserRef | null;
-  toAssignee: UserRef | null;
-  actor: UserRef | null;
+  fromAssignee: UserSummary | null;
+  toAssignee: UserSummary | null;
   note: string | null;
   createdAt: string;
 }
 
-export interface RequestDetail extends ServiceRequest {
-  timeline: TimelineEvent[];
+export interface ServiceRequestDetail extends ServiceRequest {
+  events: RequestEvent[];
 }
 
 export interface DashboardSummary {
   total: number;
+  byStatus: Record<RequestStatus, number>;
   pending: number;
   resolved: number;
   cancelled: number;
-  unassigned?: number;
-  byStatus: Record<RequestStatus, number>;
+  unassigned?: number; // admins only
+}
+
+export interface Paginated<T> {
+  data: T[];
+  meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
