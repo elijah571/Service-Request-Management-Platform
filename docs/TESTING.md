@@ -1,0 +1,70 @@
+# Testing guide
+
+Tests run against a **real PostgreSQL database**, never a mock. The most
+important bugs in this system live in queries and access filters, and a mocked
+database would pass while the real query leaks data.
+
+## Layers
+
+| Level | What is tested | Tools |
+|---|---|---|
+| Unit | Transition rules for every role/state; the scoping helper | Vitest |
+| Integration | Every endpoint over HTTP against real PostgreSQL: auth, validation, permissions, transactions, conflicts | Vitest + Supertest |
+| Security | Cross-customer isolation; agents limited to assigned requests (incl. after reassignment); admin-route guards; role injection; expired/tampered tokens | Integration suite |
+| Session | Cookie flags; refresh rotation; reuse detection; logout; Origin check; rate limiting | Integration suite |
+
+## Setup
+
+1. Start the databases (creates `srm` and `srm_test`):
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. The test runner reads `server/.env.test` (already pointed at `srm_test`) and,
+   before the suite, applies all migrations to that database automatically
+   (`tests/globalSetup.ts`). You do not need to migrate the test database by
+   hand.
+
+## Running
+
+```bash
+cd server
+npm test               # everything
+npm run test:unit      # unit tests only
+npm run test:integration
+npm run test:watch     # watch mode
+```
+
+## How the suite is structured
+
+- **Isolation.** Each test file resets all tables in a `beforeEach`
+  (`tests/helpers/db.ts` → `TRUNCATE ... RESTART IDENTITY CASCADE`), so tests do
+  not depend on order. Integration files run serially (`fileParallelism:
+  false`) because they share one database.
+- **Cookies.** Because cookies are `Secure`, a Supertest agent over plain HTTP
+  will not return them automatically. Tests read `Set-Cookie` and send the
+  `Cookie` header back themselves (`tests/helpers/http.ts`).
+- **Helpers.** `tests/helpers/auth.ts` creates users of any role and logs in via
+  the API; `tests/helpers/requests.ts` submits requests.
+- **Speed.** Tests set `BCRYPT_COST=4` in `.env.test` so password hashing does
+  not dominate the runtime. Production uses `12`.
+
+## Key cases proven
+
+- Customer A cannot read, list, change or count customer B's requests.
+- An agent sees only assigned requests — even when trying to widen with a filter
+  — and loses access the moment a request is reassigned.
+- Customers and agents get `403` on admin routes; `"role":"ADMIN"` at
+  registration is rejected.
+- Expired and tampered access tokens are rejected.
+- Refresh rotation: an old token is rejected; reuse revokes the whole family;
+  logout revokes the session; two concurrent refreshes → at most one succeeds.
+- Two concurrent status updates with the same version → exactly one succeeds.
+- Two concurrent creates with the same idempotency key → exactly one row.
+- A failed event insert rolls back the status/assignment change.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs the type check and the full suite on every push
+and pull request, against a PostgreSQL 16 service container.
