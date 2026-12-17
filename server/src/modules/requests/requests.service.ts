@@ -140,7 +140,8 @@ export async function getRequestDetail(args: { user: AuthUser; id: string }) {
 
   return {
     ...serializeRequest(request),
-    timeline: events.map(serializeEvent),
+    // `events` is the field name the client contract expects (ServiceRequestDetail).
+    events: events.map(serializeEvent),
   };
 }
 
@@ -166,7 +167,8 @@ export async function changeStatus(args: {
     // Atomic guard on version: exactly one concurrent writer wins.
     const updated = await tx.serviceRequest.updateMany({
       where: { id: request.id, version: input.version },
-      data: { ...data, version: { increment: 1 } },
+      // Keep latestNote (for list sub-lines) in sync when a note is given.
+      data: { ...data, version: { increment: 1 }, ...(input.note ? { latestNote: input.note } : {}) },
     });
     if (updated.count === 0) throw AppError.versionConflict();
 

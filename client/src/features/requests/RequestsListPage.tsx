@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { requestsApi, type RequestFilters } from "../../api/endpoints/requests";
 import { usersApi } from "../../api/endpoints/users";
@@ -25,7 +25,10 @@ const DONE: RequestStatus[] = ["CLOSED", "CANCELLED"];
 export function RequestsListPage() {
   const { user } = useAuth();
   const role = user!.role;
-  const { filters, update } = useRequestFilters({ pageSize: role === "CUSTOMER" ? 20 : 20 });
+  const { filters, update } = useRequestFilters({
+    pageSize: 20,
+    ...(role === "CUSTOMER" ? { status: ACTIVE } : {}),
+  });
   const [search, setSearch] = useState(filters.q ?? "");
 
   // Debounced search → URL.
@@ -49,6 +52,14 @@ export function RequestsListPage() {
     enabled: role === "ADMIN",
   });
 
+  const customerCounts = useQueries({
+    queries: [
+      { queryKey: queryKeys.requests({ status: ACTIVE, pageSize: 1 }), queryFn: () => requestsApi.list({ status: ACTIVE, pageSize: 1 }), enabled: role === "CUSTOMER" },
+      { queryKey: queryKeys.requests({ status: DONE, pageSize: 1 }), queryFn: () => requestsApi.list({ status: DONE, pageSize: 1 }), enabled: role === "CUSTOMER" },
+      { queryKey: queryKeys.requests({ pageSize: 1 }), queryFn: () => requestsApi.list({ pageSize: 1 }), enabled: role === "CUSTOMER" },
+    ],
+  });
+
   const title = role === "CUSTOMER" ? "My requests" : role === "AGENT" ? "Assigned to me" : "All requests";
   const rows = query.data?.data ?? [];
   const meta = query.data?.meta;
@@ -66,7 +77,7 @@ export function RequestsListPage() {
         }
       />
       <PageBody>
-        {role === "CUSTOMER" && <CustomerControls filters={filters} update={update} search={search} setSearch={setSearch} rows={rows} />}
+        {role === "CUSTOMER" && <CustomerControls filters={filters} update={update} search={search} setSearch={setSearch} rows={rows} counts={customerCounts.map((q) => q.data?.meta.total)} />}
         {role !== "CUSTOMER" && (
           <StaffControls
             filters={filters}
@@ -106,9 +117,10 @@ function hasFilters(f: RequestFilters) {
   return !!(f.q || f.status?.length || f.priority || f.category || f.assigneeId);
 }
 
-function CustomerControls({ filters, update, search, setSearch, rows }: {
+function CustomerControls({ filters, update, search, setSearch, rows, counts = [] }: {
   filters: RequestFilters; update: (p: Partial<RequestFilters>) => void; search: string; setSearch: (s: string) => void;
   rows: { status: RequestStatus; reference: string }[];
+  counts?: (number | undefined)[];
 }) {
   const current = filters.status?.length === ACTIVE.length ? "active" : filters.status?.length === DONE.length ? "done" : "all";
   const resolved = rows.filter((r) => r.status === "RESOLVED");
@@ -124,7 +136,11 @@ function CustomerControls({ filters, update, search, setSearch, rows }: {
         <Segmented
           value={current}
           onChange={(v) => update({ status: v === "active" ? ACTIVE : v === "done" ? DONE : undefined })}
-          options={[{ value: "active", label: "Active" }, { value: "done", label: "Done" }, { value: "all", label: "All" }]}
+          options={[
+            { value: "active", label: `Active${counts[0] === undefined ? "" : ` ${counts[0]}`}` },
+            { value: "done", label: `Done${counts[1] === undefined ? "" : ` ${counts[1]}`}` },
+            { value: "all", label: `All${counts[2] === undefined ? "" : ` ${counts[2]}`}` },
+          ]}
         />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your requests"
           className="h-9 w-full rounded-md border border-line bg-surface px-3 text-[13px] sm:w-72" />

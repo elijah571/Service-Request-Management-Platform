@@ -56,7 +56,7 @@ describe("PATCH /:id/status", () => {
     expect(res.body.data.version).toBe(3);
 
     const detail = await detailAs(req.id, agent1);
-    const types = detail.body.data.timeline.map((e: { type: string }) => e.type);
+    const types = detail.body.data.events.map((e: { type: string }) => e.type);
     expect(types).toEqual(["CREATED", "ASSIGNMENT_CHANGED", "STATUS_CHANGED"]);
   });
 
@@ -129,6 +129,9 @@ describe("PATCH /:id/status", () => {
       email: customerA.user.email,
       name: customerA.user.name,
       role: "CUSTOMER",
+      emailVerified: true,
+      mustChangePassword: false,
+      createdAt: new Date(),
     };
     // A note over 500 chars violates the event column; the whole tx must roll back.
     await expect(

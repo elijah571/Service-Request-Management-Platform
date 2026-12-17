@@ -32,6 +32,8 @@ const USER_SCHEMA = {
     name: { type: "string" },
     email: { type: "string", format: "email" },
     role: { type: "string", enum: ["CUSTOMER", "AGENT", "ADMIN"] },
+    emailVerified: { type: "boolean" },
+    mustChangePassword: { type: "boolean" },
     createdAt: { type: "string", format: "date-time" },
   },
 } as const;
@@ -66,6 +68,7 @@ const REQUEST_SCHEMA = {
     version: { type: "integer" },
     customer: USER_REF_SCHEMA,
     assignee: USER_REF_SCHEMA,
+    latestNote: { type: "string", nullable: true },
     resolvedAt: { type: "string", format: "date-time", nullable: true },
     createdAt: { type: "string", format: "date-time" },
     updatedAt: { type: "string", format: "date-time" },
@@ -166,7 +169,7 @@ export const openApiDocument = {
     "/api/v1/auth/register": {
       post: {
         tags: ["Auth"],
-        summary: "Register a customer and sign in",
+        summary: "Register a customer; emails a verification code (no session yet)",
         security: [],
         requestBody: {
           required: true,
@@ -185,10 +188,104 @@ export const openApiDocument = {
           },
         },
         responses: {
-          "201": dataResponse("#/components/schemas/User", "Created"),
+          "201": {
+            description: "Verification required",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "object",
+                      properties: { email: { type: "string" }, verificationRequired: { type: "boolean" } },
+                    },
+                  },
+                },
+              },
+            },
+          },
           "400": errorResponse("Validation error"),
           "409": errorResponse("Email already taken"),
           "429": errorResponse("Rate limited"),
+        },
+      },
+    },
+    "/api/v1/auth/email/verify": {
+      post: {
+        tags: ["Auth"],
+        summary: "Verify the email with the 6-digit code; signs the user in",
+        security: [],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["email", "code"], properties: { email: { type: "string" }, code: { type: "string" } } } } },
+        },
+        responses: {
+          "200": dataResponse("#/components/schemas/User", "Verified and signed in"),
+          "400": errorResponse("INVALID_CODE / CODE_EXPIRED"),
+          "429": errorResponse("TOO_MANY_ATTEMPTS"),
+        },
+      },
+    },
+    "/api/v1/auth/email/resend": {
+      post: {
+        tags: ["Auth"],
+        summary: "Resend the verification code (always 202)",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string" } } } } } },
+        responses: { "202": { description: "Accepted" } },
+      },
+    },
+    "/api/v1/auth/password/forgot": {
+      post: {
+        tags: ["Auth"],
+        summary: "Email a password reset code (always 202)",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string" } } } } } },
+        responses: { "202": { description: "Accepted" } },
+      },
+    },
+    "/api/v1/auth/password/verify-code": {
+      post: {
+        tags: ["Auth"],
+        summary: "Verify the reset code; returns a single-use reset token",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "code"], properties: { email: { type: "string" }, code: { type: "string" } } } } } },
+        responses: {
+          "200": {
+            description: "Reset token",
+            content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties: { resetToken: { type: "string" } } } } } } },
+          },
+          "400": errorResponse("INVALID_CODE / CODE_EXPIRED"),
+        },
+      },
+    },
+    "/api/v1/auth/password/reset": {
+      post: {
+        tags: ["Auth"],
+        summary: "Set a new password with the reset token; signs out all sessions",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["resetToken", "password"], properties: { resetToken: { type: "string" }, password: { type: "string", minLength: 8 } } } } } },
+        responses: { "204": { description: "Password reset" }, "400": errorResponse("RESET_TOKEN_INVALID") },
+      },
+    },
+    "/api/v1/auth/password": {
+      patch: {
+        tags: ["Auth"],
+        summary: "Change password (signs out other sessions)",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["currentPassword", "newPassword"], properties: { currentPassword: { type: "string" }, newPassword: { type: "string", minLength: 8 } } } } } },
+        responses: { "204": { description: "Changed" }, "400": errorResponse("INVALID_CURRENT_PASSWORD") },
+      },
+    },
+    "/api/v1/auth/account": {
+      delete: {
+        tags: ["Auth"],
+        summary: "Delete (anonymise) the signed-in customer's account",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["password"], properties: { password: { type: "string" } } } } } },
+        responses: {
+          "204": { description: "Deleted" },
+          "400": errorResponse("INVALID_CURRENT_PASSWORD"),
+          "403": errorResponse("Not a customer"),
+          "409": errorResponse("HAS_ACTIVE_REQUESTS"),
         },
       },
     },
@@ -215,6 +312,7 @@ export const openApiDocument = {
         responses: {
           "200": dataResponse("#/components/schemas/User", "Signed in"),
           "401": errorResponse("Invalid credentials"),
+          "403": errorResponse("EMAIL_NOT_VERIFIED"),
           "429": errorResponse("Rate limited"),
         },
       },
@@ -451,7 +549,7 @@ export const openApiDocument = {
                         {
                           type: "object",
                           properties: {
-                            timeline: {
+                            events: {
                               type: "array",
                               items: { $ref: "#/components/schemas/TimelineEvent" },
                             },
