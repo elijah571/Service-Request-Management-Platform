@@ -1,9 +1,10 @@
 import bcrypt from "bcryptjs";
+import { env } from "../config/env";
 
 // bcrypt only considers the first 72 bytes of input. Inputs are rejected above
 // that at the schema layer; this is the shared limit constant.
 export const MAX_PASSWORD_BYTES = 72;
-const BCRYPT_COST = 12;
+const BCRYPT_COST = env.BCRYPT_COST;
 
 export function passwordByteLength(plain: string): number {
   return Buffer.byteLength(plain, "utf8");

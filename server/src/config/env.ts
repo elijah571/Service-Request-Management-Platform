@@ -25,6 +25,9 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default("15m"),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
 
+  // bcrypt cost factor. 12 in production; tests lower it for speed.
+  BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
+
   // Comma-separated allowlist of frontend origins (CORS + the Origin check).
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
 
