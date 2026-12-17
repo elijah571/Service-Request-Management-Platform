@@ -21,7 +21,7 @@ export function PageHeader({
         )}
         {title && <h1 className="truncate text-[20px] font-semibold tracking-[-0.01em] text-ink">{title}</h1>}
       </div>
-      {right && <div className="ml-auto flex max-w-full items-center justify-end gap-3">{right}</div>}
+      {right && <div className="ml-auto flex w-full max-w-full items-center justify-end gap-3 sm:w-auto">{right}</div>}
     </header>
   );
 }

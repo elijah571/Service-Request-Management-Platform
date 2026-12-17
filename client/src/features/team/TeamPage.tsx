@@ -31,7 +31,8 @@ export function TeamPage() {
           {staff.isLoading ? (
             <div className="p-4"><DelayedSkeleton rows={4} /></div>
           ) : (
-            <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
+            <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[680px]" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
               <thead>
                 <tr><th className={TH}>Name</th><th className={TH}>Email</th><th className={TH}>Role</th><th className={TH}>Pending requests</th><th className={TH}>Added</th></tr>
               </thead>
@@ -47,6 +48,7 @@ export function TeamPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </Panel>
         <CategoryManager />

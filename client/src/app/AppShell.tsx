@@ -46,7 +46,8 @@ function titleCase(role: string) {
 }
 
 export function AppShell() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   const items = user ? navItemsFor(user.role) : [];
   const summary = useQuery({ queryKey: queryKeys.summary, queryFn: dashboardApi.summary, enabled: user?.role === "AGENT" });
 
@@ -81,6 +82,9 @@ export function AppShell() {
               ))}
               <div className="my-1 h-px bg-line-2" />
               <Menu.Item asChild className={MENU_ITEM}><NavLink to="/account"><Icon name="user" size={16} />Account settings</NavLink></Menu.Item>
+              <Menu.Item className={MENU_ITEM} onSelect={() => { void signOut(); navigate("/login"); }}>
+                <Icon name="log-out" size={16} />Sign out
+              </Menu.Item>
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>

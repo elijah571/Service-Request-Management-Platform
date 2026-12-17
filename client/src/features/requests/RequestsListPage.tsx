@@ -47,6 +47,11 @@ export function RequestsListPage() {
     placeholderData: keepPreviousData,
   });
 
+  useEffect(() => {
+    const totalPages = query.data?.meta.totalPages;
+    if (totalPages && filters.page! > totalPages) update({ page: totalPages }, false);
+  }, [query.data?.meta.totalPages, filters.page, update]);
+
   const staffQuery = useQuery({
     queryKey: queryKeys.staff,
     queryFn: usersApi.listStaff,
@@ -92,6 +97,11 @@ export function RequestsListPage() {
 
         {query.isLoading ? (
           <DelayedSkeleton />
+        ) : query.isError ? (
+          <div role="alert">
+            <EmptyState title="Couldn't load requests" description="Check your connection and retry."
+              action={<Button variant="secondary" onClick={() => void query.refetch()}>Try again</Button>} />
+          </div>
         ) : rows.length === 0 ? (
           <EmptyRequests role={role} filtered={hasFilters(filters)} onClear={() => update({ q: undefined, status: undefined, priority: undefined, categoryId: undefined, assigneeId: undefined })} />
         ) : (
