@@ -43,6 +43,15 @@ development, for the author to review and complete.
 - OpenAPI 3 document (Swagger UI at `/api/docs`), README, TESTING.md,
   `render.yaml`, `vercel.json`.
 
+## Phase 8 — Frontend (generated, reviewed)
+- Vite + React 19 + TS SPA, Tailwind v4, React Router, TanStack Query.
+- API client calls `/api` same-origin; on 401 it refreshes once, single-flight
+  within the tab and across tabs via the Web Locks API, then retries.
+- Pages per role (login/register, dashboard, requests list, new request,
+  request detail with timeline + actions, admin team page); route guards.
+- Vite dev server proxies `/api` to the API (same shape as the Vercel rewrite).
+- Smoke-tested end to end through the proxy (register → me → create request).
+
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.
