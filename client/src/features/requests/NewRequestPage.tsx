@@ -66,7 +66,7 @@ export function NewRequestPage() {
   return (
     <>
       <PageHeader back={{ to: "/requests", label: "My requests" }} title="Report a problem" />
-      <PageBody className="max-w-4xl">
+      <PageBody className="mx-auto w-full max-w-4xl">
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
           <Panel>
             <PanelBody>
