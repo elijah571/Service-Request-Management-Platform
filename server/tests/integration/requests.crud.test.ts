@@ -53,8 +53,8 @@ describe("POST /api/v1/requests", () => {
     const detail = await request(app)
       .get(`/api/v1/requests/${created.id}`)
       .set("Cookie", customerA.cookie);
-    expect(detail.body.data.timeline).toHaveLength(1);
-    expect(detail.body.data.timeline[0]).toMatchObject({
+    expect(detail.body.data.events).toHaveLength(1);
+    expect(detail.body.data.events[0]).toMatchObject({
       type: "CREATED",
       toStatus: "OPEN",
     });

@@ -22,7 +22,7 @@ export function buildStays(
   status: RequestStatus,
   now: number = Date.now(),
 ): Stay[] {
-  const ordered = [...events].sort(
+  const ordered = [...(Array.isArray(events) ? events : [])].sort(
     (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
   );
 

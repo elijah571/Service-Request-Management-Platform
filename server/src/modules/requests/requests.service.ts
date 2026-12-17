@@ -140,7 +140,8 @@ export async function getRequestDetail(args: { user: AuthUser; id: string }) {
 
   return {
     ...serializeRequest(request),
-    timeline: events.map(serializeEvent),
+    // `events` is the field name the client contract expects (ServiceRequestDetail).
+    events: events.map(serializeEvent),
   };
 }
 
