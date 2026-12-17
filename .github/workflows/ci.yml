@@ -32,6 +32,10 @@ jobs:
       REFRESH_TOKEN_TTL_DAYS: "7"
       CORS_ORIGIN: http://localhost:5173
       TRUST_PROXY: "0"
+      # Match the test profile: a high auth rate limit so the many auth calls in
+      # the suite do not trip 429, and a low bcrypt cost for speed.
+      RATE_LIMIT_MAX: "1000"
+      BCRYPT_COST: "4"
 
     defaults:
       run:
