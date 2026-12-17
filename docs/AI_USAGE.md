@@ -21,6 +21,28 @@ development, for the author to review and complete.
 - Prisma schema, initial migration; trigram indexes + event check constraints
   hand-written in migration SQL. Idempotent admin seed.
 
+## Phase 3 — Auth (generated, reviewed)
+- JWT access tokens (HS256, `sub` only), httpOnly SameSite=Strict cookies,
+  refresh-token rotation with reuse detection (atomic gate on `revokedAt`).
+- authenticate/authorize/validate middleware; per-IP auth rate limiter.
+- 20 integration tests (rotation, reuse, concurrent refresh, Origin, flags).
+
+## Phase 4 — Users (generated, reviewed)
+- Admin-only staff list + agent creation; shared field validators.
+
+## Phase 5 — Requests (generated, reviewed)
+- Pure policy (transition table + `scopeFor`) with a full matrix unit test.
+- Idempotent create, scoped list/search/filter/sort/paginate, detail+timeline,
+  atomic status and assignment updates each with their timeline event in one tx.
+- 29 integration tests incl. cross-customer isolation and concurrency.
+
+## Phase 6 — Dashboard (generated, reviewed)
+- One scoped `groupBy` for the counts; admin-only unassigned figure.
+
+## Phase 7 — Hardening & docs (generated, reviewed)
+- OpenAPI 3 document (Swagger UI at `/api/docs`), README, TESTING.md,
+  `render.yaml`, `vercel.json`.
+
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.
