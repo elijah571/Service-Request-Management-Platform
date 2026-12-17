@@ -28,6 +28,14 @@ const EnvSchema = z.object({
   // Comma-separated allowlist of frontend origins (CORS + the Origin check).
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
 
+  // Rate limit for sensitive auth routes (login, register, refresh).
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60 * 1000),
+
   // Only needed by the seed script.
   SEED_ADMIN_EMAIL: z.string().email().optional(),
   SEED_ADMIN_PASSWORD: z.string().optional(),
