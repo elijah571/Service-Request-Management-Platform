@@ -751,4 +751,45 @@ In priority order:
 
 ---
 
+## 18. Implementation decisions (gap resolutions)
+
+These fill gaps or ambiguities found while building. They were chosen for safety
+and recorded here so the document stays in sync with the code.
+
+- **Health endpoints** are `/api/health` (liveness) and `/api/ready`
+  (readiness), both outside `/api/v1`.
+- **Status-change check order** is: scope (404) → version (409
+  `VERSION_CONFLICT`) → policy (409 `INVALID_STATUS_TRANSITION`). A caller
+  learns nothing about a request outside their scope.
+- **Assigning a finalized request** (`CLOSED` or `CANCELLED`) returns 409
+  `REQUEST_FINALIZED`.
+- **Re-assigning the current assignee** returns 200 with no new event and no
+  version change (a no-op).
+- **Origin check**: a state-changing request whose `Origin` is present and not
+  allowed is rejected with 403 `FORBIDDEN_ORIGIN`. A missing `Origin` is
+  accepted.
+- **`replaced_by_id`** uses `onDelete: SetNull`, so expired refresh tokens can be
+  cleaned up without breaking the rotation chain.
+- **Sorting** always adds `id` as a final tie-breaker. The `request_priority`
+  enum is declared `LOW, MEDIUM, HIGH, URGENT` so it sorts low→high.
+- **Password length** is limited to 72 **bytes** (bcrypt's input limit),
+  measured in bytes, not characters.
+- **Express 5** makes `req.query` read-only, so validated input is stored in
+  `res.locals` rather than mutating `req`.
+- **Cookies** are always `Secure` outside local development. Tests read
+  `Set-Cookie` and send the `Cookie` header back themselves.
+
+### Additional engineering choices
+- **Password hashing uses `bcryptjs`** (pure JS) rather than native `bcrypt`, to
+  avoid node-gyp build failures in CI. Same algorithm, same cost factor (12).
+- **Module format is CommonJS.** The Prisma 7 client is generated with the
+  `prisma-client` generator (`moduleFormat = "cjs"`) into `src/generated/prisma`,
+  using the `@prisma/adapter-pg` driver adapter required by Prisma 7.
+- **Local Postgres uses host port 5544** (see `docker-compose.yml`) to avoid
+  colliding with a host Postgres commonly bound to 5432.
+- **Event integrity** is enforced by a single `CHECK` constraint on
+  `request_events` that validates the fields required for each `event_type`.
+
+---
+
 *AI tool usage during development is described separately in [`AI_USAGE.md`](./AI_USAGE.md).*

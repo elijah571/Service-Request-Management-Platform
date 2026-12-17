@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  server:
+    name: Server — type check & tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: srm
+          POSTGRES_PASSWORD: srm
+          POSTGRES_DB: srm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U srm -d srm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://srm:srm@localhost:5432/srm_test?schema=public
+      JWT_SECRET: ci-test-secret-0123456789abcdef0123456789abcdef
+      ACCESS_TOKEN_TTL: 15m
+      REFRESH_TOKEN_TTL_DAYS: "7"
+      CORS_ORIGIN: http://localhost:5173
+      TRUST_PROXY: "0"
+      # Match the test profile: a high auth rate limit so the many auth calls in
+      # the suite do not trip 429, and a low bcrypt cost for speed.
+      RATE_LIMIT_MAX: "1000"
+      BCRYPT_COST: "4"
+
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test

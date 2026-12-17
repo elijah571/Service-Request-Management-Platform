@@ -1,0 +1,148 @@
+// Service Request Management Platform — data model.
+// See docs/ARCHITECTURE.md section 7. Trigram indexes and check constraints are
+// added in raw SQL inside the migrations (Prisma does not model them).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  AGENT
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum RequestStatus {
+  OPEN
+  IN_PROGRESS
+  ON_HOLD
+  RESOLVED
+  CLOSED
+  CANCELLED
+
+  @@map("request_status")
+}
+
+// Declared low → high so ordering by priority sorts correctly in the database.
+enum RequestPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("request_priority")
+}
+
+enum RequestCategory {
+  HARDWARE
+  SOFTWARE
+  NETWORK
+  ACCOUNT
+  BILLING
+  OTHER
+
+  @@map("request_category")
+}
+
+enum EventType {
+  CREATED
+  STATUS_CHANGED
+  ASSIGNMENT_CHANGED
+
+  @@map("event_type")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(CUSTOMER)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  submittedRequests ServiceRequest[] @relation("CustomerRequests")
+  assignedRequests  ServiceRequest[] @relation("AssignedRequests")
+  eventsActed       RequestEvent[]   @relation("EventActor")
+  eventsFrom        RequestEvent[]   @relation("EventFromAssignee")
+  eventsTo          RequestEvent[]   @relation("EventToAssignee")
+  refreshTokens     RefreshToken[]
+
+  @@map("users")
+}
+
+model ServiceRequest {
+  id             String          @id @default(uuid()) @db.Uuid
+  referenceNo    Int             @unique @default(autoincrement()) @map("reference_no")
+  title          String          @db.VarChar(150)
+  description    String          @db.Text
+  category       RequestCategory
+  priority       RequestPriority @default(MEDIUM)
+  status         RequestStatus   @default(OPEN)
+  customerId     String          @map("customer_id") @db.Uuid
+  assigneeId     String?         @map("assignee_id") @db.Uuid
+  version        Int             @default(1)
+  idempotencyKey String?         @map("idempotency_key") @db.Uuid
+  resolvedAt     DateTime?       @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer User           @relation("CustomerRequests", fields: [customerId], references: [id], onDelete: Restrict)
+  assignee User?          @relation("AssignedRequests", fields: [assigneeId], references: [id], onDelete: Restrict)
+  events   RequestEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([assigneeId, status])
+  @@map("service_requests")
+}
+
+model RequestEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  requestId      String         @map("request_id") @db.Uuid
+  actorId        String         @map("actor_id") @db.Uuid
+  type           EventType
+  fromStatus     RequestStatus? @map("from_status")
+  toStatus       RequestStatus? @map("to_status")
+  fromAssigneeId String?        @map("from_assignee_id") @db.Uuid
+  toAssigneeId   String?        @map("to_assignee_id") @db.Uuid
+  note           String?        @db.VarChar(500)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request      ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor        User           @relation("EventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  fromAssignee User?          @relation("EventFromAssignee", fields: [fromAssigneeId], references: [id], onDelete: Restrict)
+  toAssignee   User?          @relation("EventToAssignee", fields: [toAssigneeId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+  @@map("request_events")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  replacedBy RefreshToken? @relation("TokenReplacement", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces  RefreshToken? @relation("TokenReplacement")
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
