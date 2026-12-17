@@ -3,8 +3,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { requestsApi } from "../../api/endpoints/requests";
+import { categoriesApi } from "../../api/endpoints/categories";
+import { queryKeys } from "../../api/queryKeys";
 import { queryClient } from "../../app/queryClient";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Panel, PanelBody } from "../../components/Panel";
@@ -13,13 +15,13 @@ import { Button } from "../../components/Button";
 import { PrioritySignal } from "../../components/PrioritySignal";
 import { useToast } from "../../components/Toast";
 import { ApiError } from "../../api/client";
-import { CATEGORY_ORDER, CATEGORY_META, PRIORITY_ORDER } from "../../lib/status";
+import { PRIORITY_ORDER } from "../../lib/status";
 import type { Priority } from "../../api/types";
 import { cn } from "../../lib/cn";
 
 const schema = z.object({
   title: z.string().min(3, "Add a title of at least 3 characters").max(150),
-  category: z.enum(["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"]),
+  categoryId: z.string().min(1, "Choose a category"),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
   description: z.string().min(10, "Describe the problem in at least 10 characters").max(5000),
 });
@@ -37,9 +39,10 @@ export function NewRequestPage() {
   const toast = useToast();
   // One idempotency key for the life of this form, so a double tap is harmless.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
+  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: categoriesApi.list });
   const { register, handleSubmit, watch, setValue, setError, formState } = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: { priority: "MEDIUM", category: undefined },
+    defaultValues: { priority: "MEDIUM", categoryId: "" },
   });
   const title = watch("title") ?? "";
   const description = watch("description") ?? "";
@@ -73,10 +76,11 @@ export function NewRequestPage() {
               <form onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
                 <TextField label="Title" help="A short summary, like a message subject." counter={{ value: title.length, max: 150 }}
                   error={formState.errors.title?.message} {...register("title")} />
-                <SelectField label="Category" error={formState.errors.category?.message} defaultValue="" {...register("category")}>
+                <SelectField label="Category" error={formState.errors.categoryId?.message} {...register("categoryId")}>
                   <option value="" disabled>Choose a category</option>
-                  {CATEGORY_ORDER.map((c) => <option key={c} value={c}>{CATEGORY_META[c].label}</option>)}
+                  {categories.data?.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </SelectField>
+                {categories.isError && <p role="alert" className="text-[12.5px] text-cancelled-text">Categories could not be loaded. Refresh the page and try again.</p>}
 
                 <fieldset>
                   <legend className="mb-1.5 text-[13px] font-medium text-ink">How urgent is it?</legend>

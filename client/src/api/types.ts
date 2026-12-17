@@ -7,13 +7,15 @@ export type RequestStatus =
   | "CLOSED"
   | "CANCELLED";
 export type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-export type Category =
-  | "HARDWARE"
-  | "SOFTWARE"
-  | "NETWORK"
-  | "ACCOUNT"
-  | "BILLING"
-  | "OTHER";
+export type Category = string;
+export interface RequestCategory {
+  id: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 export type EventType = "CREATED" | "STATUS_CHANGED" | "ASSIGNMENT_CHANGED";
 
 export interface User {
@@ -44,6 +46,7 @@ export interface ServiceRequest {
   reference: string; // "SR-00042"
   title: string;
   description: string;
+  categoryId: string;
   category: Category;
   priority: Priority;
   status: RequestStatus;

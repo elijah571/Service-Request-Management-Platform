@@ -158,7 +158,7 @@ export function RequestDetailPage() {
                 <Fact label="Reference" value={req.reference} />
                 <Fact label="Status" value={req.status.replace("_", " ")} />
                 <Fact label="Priority" value={req.priority} />
-                <Fact label="Category" value={CATEGORY_META[req.category].label} />
+                <Fact label="Category" value={CATEGORY_META[req.category]?.label ?? req.category} />
                 <Fact label="Assigned to" value={req.assignee?.name ?? "Unassigned"} />
                 <Fact label="Submitted" value={formatDateTime(req.createdAt)} />
                 <Fact label="Last update" value={formatDateTime(req.updatedAt)} />

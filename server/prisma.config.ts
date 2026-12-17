@@ -10,6 +10,8 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // Runtime queries use least-privilege DATABASE_URL; deploy migrations with
+    // the schema-owner DIRECT_URL when one is configured.
+    url: process.env.DIRECT_URL || env("DATABASE_URL"),
   },
 });

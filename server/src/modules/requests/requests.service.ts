@@ -1,5 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { Prisma } from "../../generated/prisma/client";
+import { createHash } from "node:crypto";
+import { cacheDeletePrefix, cacheGet, cacheSet } from "../../lib/redis";
 import type { RequestStatus } from "../../generated/prisma/client";
 import { AppError } from "../../utils/AppError";
 import { toSkipTake, pageMeta } from "../../utils/pagination";
@@ -25,24 +27,36 @@ export async function createRequest(args: {
   idempotencyKey?: string;
 }): Promise<{ request: ReturnType<typeof serializeRequest>; replayed: boolean }> {
   const { user, input, idempotencyKey } = args;
+  // Hash the validated, normalized body so key reuse with different intent is
+  // rejected consistently, including when two copies arrive at the same time.
+  const idempotencyHash = idempotencyKey
+    ? createHash("sha256").update(JSON.stringify(input)).digest("hex")
+    : undefined;
 
   // Idempotent replay: a matching (customer, key) returns the original request.
   if (idempotencyKey) {
     const existing = await findByIdempotencyKey(user.id, idempotencyKey);
-    if (existing) return { request: serializeRequest(existing), replayed: true };
+    if (existing) return replayOrReject(existing, idempotencyHash!);
   }
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      const category = await tx.requestCategory.findFirst({
+        where: { id: input.categoryId, isActive: true },
+        select: { id: true },
+      });
+      if (!category) throw AppError.notFound("Request category not found or inactive");
+
       const request = await tx.serviceRequest.create({
         data: {
           title: input.title,
           description: input.description,
-          category: input.category,
+          categoryId: category.id,
           priority: input.priority,
           status: "OPEN",
           customerId: user.id,
           idempotencyKey: idempotencyKey ?? null,
+          idempotencyHash: idempotencyHash ?? null,
         },
         include: requestInclude,
       });
@@ -57,6 +71,7 @@ export async function createRequest(args: {
       });
       return request;
     });
+    await invalidateRequestCaches();
     return { request: serializeRequest(created), replayed: false };
   } catch (err) {
     // Concurrent duplicate: the unique (customer, key) lost the race → replay.
@@ -66,10 +81,20 @@ export async function createRequest(args: {
       err.code === "P2002"
     ) {
       const existing = await findByIdempotencyKey(user.id, idempotencyKey);
-      if (existing) return { request: serializeRequest(existing), replayed: true };
+      if (existing) return replayOrReject(existing, idempotencyHash!);
     }
     throw err;
   }
+}
+
+function replayOrReject(
+  existing: NonNullable<Awaited<ReturnType<typeof findByIdempotencyKey>>>,
+  hash: string,
+) {
+  if (existing.idempotencyHash && existing.idempotencyHash !== hash) {
+    throw AppError.idempotencyKeyReused();
+  }
+  return { request: serializeRequest(existing), replayed: true as const };
 }
 
 async function findByIdempotencyKey(customerId: string, key: string) {
@@ -97,7 +122,7 @@ export async function listRequests(args: {
   }
   if (query.status) filters.push({ status: { in: query.status } });
   if (query.priority) filters.push({ priority: query.priority });
-  if (query.category) filters.push({ category: query.category });
+  if (query.categoryId) filters.push({ categoryId: query.categoryId });
   if (query.assigneeId) {
     filters.push(
       query.assigneeId === "unassigned"
@@ -112,36 +137,54 @@ export async function listRequests(args: {
   };
 
   const { skip, take } = toSkipTake(query);
+  const cacheKey = `srm:cache:requests:list:${createHash("sha256").update(JSON.stringify({ userId: user.id, role: user.role, query })).digest("hex")}`;
+  const cached = await cacheGet<{ items: ReturnType<typeof serializeRequest>[]; meta: ReturnType<typeof pageMeta> }>(cacheKey);
+  if (cached) return cached;
+
   const orderBy: Prisma.ServiceRequestOrderByWithRelationInput[] = [
     { [query.sortBy]: query.sortOrder },
     { id: query.sortOrder }, // stable tie-breaker
   ];
 
-  const [rows, total] = await Promise.all([
-    prisma.serviceRequest.findMany({ where, include: requestInclude, orderBy, skip, take }),
-    prisma.serviceRequest.count({ where }),
-  ]);
+  // Read page and total from one snapshot so concurrent inserts/updates cannot
+  // make the response's pagination metadata disagree with its rows.
+  const [rows, total] = await prisma.$transaction(
+    [
+      prisma.serviceRequest.findMany({ where, include: requestInclude, orderBy, skip, take }),
+      prisma.serviceRequest.count({ where }),
+    ],
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+  );
 
-  return {
+  const result = {
     items: rows.map(serializeRequest),
     meta: pageMeta(total, query),
   };
+  await cacheSet(cacheKey, result, 10);
+  return result;
 }
 
 // --- Detail with timeline -------------------------------------------------
 export async function getRequestDetail(args: { user: AuthUser; id: string }) {
-  const request = await loadScoped(args.user, args.id);
-
-  const events = await prisma.requestEvent.findMany({
-    where: { requestId: request.id },
-    include: eventInclude,
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+  const result = await prisma.$transaction(async (tx) => {
+    const request = await tx.serviceRequest.findFirst({
+      where: { AND: [scopeFor(args.user), { id: args.id }] },
+      include: requestInclude,
+    });
+    if (!request) throw AppError.notFound("Service request not found");
+    const events = await tx.requestEvent.findMany({
+      where: { requestId: request.id },
+      include: eventInclude,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return { request, events };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   return {
-    ...serializeRequest(request),
-    // `events` is the field name the client contract expects (ServiceRequestDetail).
-    events: events.map(serializeEvent),
+    ...serializeRequest(result.request),
+    // The scope check and timeline load share one snapshot, preventing an
+    // assignment change from racing an agent's detail read.
+    events: result.events.map(serializeEvent),
   };
 }
 
@@ -166,7 +209,7 @@ export async function changeStatus(args: {
   await prisma.$transaction(async (tx) => {
     // Atomic guard on version: exactly one concurrent writer wins.
     const updated = await tx.serviceRequest.updateMany({
-      where: { id: request.id, version: input.version },
+      where: { AND: [scopeFor(user), { id: request.id, version: input.version, status: request.status }] },
       // Keep latestNote (for list sub-lines) in sync when a note is given.
       data: { ...data, version: { increment: 1 }, ...(input.note ? { latestNote: input.note } : {}) },
     });
@@ -186,6 +229,7 @@ export async function changeStatus(args: {
     });
   });
 
+  await invalidateRequestCaches();
   return reload(request.id);
 }
 
@@ -224,8 +268,8 @@ export async function changeAssignee(args: {
   if (isFinalized(request.status)) throw AppError.requestFinalized();
 
   if (input.assigneeId !== null) {
-    const assignee = await prisma.user.findUnique({
-      where: { id: input.assigneeId },
+    const assignee = await prisma.user.findFirst({
+      where: { id: input.assigneeId, deletedAt: null },
       select: { role: true },
     });
     if (!assignee || assignee.role === "CUSTOMER") {
@@ -235,7 +279,7 @@ export async function changeAssignee(args: {
 
   await prisma.$transaction(async (tx) => {
     const updated = await tx.serviceRequest.updateMany({
-      where: { id: request.id, version: input.version },
+      where: { AND: [scopeFor(user), { id: request.id, version: input.version, status: request.status }] },
       data: { assigneeId: input.assigneeId, version: { increment: 1 } },
     });
     if (updated.count === 0) throw AppError.versionConflict();
@@ -251,7 +295,15 @@ export async function changeAssignee(args: {
     });
   });
 
+  await invalidateRequestCaches();
   return reload(request.id);
+}
+
+async function invalidateRequestCaches() {
+  await Promise.all([
+    cacheDeletePrefix("srm:cache:requests:"),
+    cacheDeletePrefix("srm:cache:dashboard:"),
+  ]);
 }
 
 // --- Helpers --------------------------------------------------------------

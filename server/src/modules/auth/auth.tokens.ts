@@ -51,8 +51,13 @@ export async function rotateSession(
 ): Promise<{ userId: string; raw: string }> {
   const existing = await prisma.refreshToken.findUnique({
     where: { tokenHash: hashToken(rawToken) },
+    include: { user: { select: { deletedAt: true } } },
   });
   if (!existing) throw AppError.unauthorized("Invalid refresh token");
+  if (existing.user.deletedAt) {
+    await revokeFamily(existing.familyId);
+    throw AppError.unauthorized("Account is unavailable");
+  }
 
   const now = Date.now();
   if (existing.revokedAt) {

@@ -13,9 +13,13 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: srm-db
-          property: connectionString
+        sync: false
+      # Provision a DML-only runtime role for DATABASE_URL and a schema-owner
+      # role for migrations. Both must target the same managed database.
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: ACCESS_TOKEN_TTL

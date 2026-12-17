@@ -140,11 +140,17 @@ export async function changePassword(
   const ok = await verifyPassword(input.currentPassword, user.passwordHash);
   if (!ok) throw AppError.invalidCurrentPassword();
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.newPassword), mustChangePassword: false },
+  const passwordHash = await hashPassword(input.newPassword);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: { passwordHash, mustChangePassword: false },
+    });
+    await tx.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   });
-  await revokeAllForUser(user.id);
   const refreshToken = await createSession(user.id);
   return { accessToken: signAccessToken(user.id), refreshToken };
 }

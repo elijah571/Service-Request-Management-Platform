@@ -93,3 +93,17 @@ surface the SPA uses, so the frontend can run against the real API (set
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.
 - Module format is CommonJS; the Prisma client is generated with `moduleFormat =
   "cjs"` into `src/generated/prisma`.
+
+## Additional course-alignment work (Codex, 17 December 2026)
+- Reviewed the attached course against the existing Express/TypeScript project;
+  no framework replacement was made.
+- Completed the in-progress category lookup change across migration, seed,
+  Express routes, OpenAPI, and the React form/admin controls so existing enum
+  values are preserved and future categories do not require a schema change.
+- Added the course traceability matrix, ERD, Postman collection, engineering
+  challenge responses and decision records.
+- Corrected Prisma relation formatting and category duplicate-name error
+  handling after production builds exposed them.
+- Verification in this pass: client and server production builds completed.
+  The client emits a large-chunk advisory. Automated tests were not run during
+  this pass; see `TESTING.md` for the current commands and coverage.

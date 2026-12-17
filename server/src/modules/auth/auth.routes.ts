@@ -1,7 +1,6 @@
 import { Router } from "express";
 import * as controller from "./auth.controller";
 import { validate } from "../../middleware/validate";
-import { authenticate } from "../../middleware/authenticate";
 import { authRateLimiter } from "../../middleware/rateLimit";
 import {
   registerSchema,
@@ -26,7 +25,7 @@ authRouter.post("/email/resend", authRateLimiter, validate({ body: resendEmailSc
 authRouter.post("/login", authRateLimiter, validate({ body: loginSchema }), controller.login);
 authRouter.post("/refresh", authRateLimiter, controller.refresh);
 authRouter.post("/logout", controller.logout);
-authRouter.get("/me", authenticate, controller.me);
+authRouter.get("/me", controller.me);
 
 // --- Password reset (public, rate-limited) ---
 authRouter.post("/password/forgot", authRateLimiter, validate({ body: forgotPasswordSchema }), controller.forgotPassword);
@@ -34,5 +33,5 @@ authRouter.post("/password/verify-code", authRateLimiter, validate({ body: verif
 authRouter.post("/password/reset", authRateLimiter, validate({ body: resetPasswordSchema }), controller.resetPassword);
 
 // --- Account (signed in) ---
-authRouter.patch("/password", authenticate, validate({ body: changePasswordSchema }), controller.changePassword);
-authRouter.delete("/account", authenticate, validate({ body: deleteAccountSchema }), controller.deleteAccount);
+authRouter.patch("/password", validate({ body: changePasswordSchema }), controller.changePassword);
+authRouter.delete("/account", validate({ body: deleteAccountSchema }), controller.deleteAccount);

@@ -1,0 +1,42 @@
+{
+  "info": {
+    "name": "Service Request Management Platform",
+    "description": "Cookie-authenticated API examples. Set baseUrl to the API origin (for local development, http://localhost:4000). Postman retains cookies between requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "categoryId", "value": "replace-with-category-uuid" },
+    { "key": "requestId", "value": "replace-with-request-uuid" },
+    { "key": "agentId", "value": "replace-with-agent-uuid" }
+  ],
+  "item": [
+    { "name": "Health and readiness", "item": [
+      { "name": "Liveness", "request": { "method": "GET", "url": "{{baseUrl}}/api/health" } },
+      { "name": "Readiness", "request": { "method": "GET", "url": "{{baseUrl}}/api/ready" } }
+    ] },
+    { "name": "Authentication", "item": [
+      { "name": "Register customer", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Customer Example\",\n  \"email\": \"customer@example.test\",\n  \"password\": \"ExamplePass123!\"\n}" }, "url": "{{baseUrl}}/api/v1/auth/register" } },
+      { "name": "Verify email", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@example.test\",\n  \"code\": \"123456\"\n}" }, "url": "{{baseUrl}}/api/v1/auth/email/verify" } },
+      { "name": "Login", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@example.test\",\n  \"password\": \"ExamplePass123!\"\n}" }, "url": "{{baseUrl}}/api/v1/auth/login" } },
+      { "name": "Current user", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" } },
+      { "name": "Refresh session", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/auth/refresh" } },
+      { "name": "Logout", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/auth/logout" } }
+    ] },
+    { "name": "Requests and categories", "item": [
+      { "name": "List active categories", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/categories" } },
+      { "name": "Submit request", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{$guid}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Printer issue\",\n  \"description\": \"The office printer jams on every job.\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"MEDIUM\"\n}" }, "url": "{{baseUrl}}/api/v1/requests" } },
+      { "name": "Search and filter requests", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/requests?q=printer&page=1&pageSize=20&sortBy=createdAt&sortOrder=desc" } },
+      { "name": "Request detail and timeline", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/requests/{{requestId}}" } },
+      { "name": "Change status", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"note\": \"Work started.\",\n  \"version\": 1\n}" }, "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/status" } },
+      { "name": "Assign request (admin)", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"assigneeId\": \"{{agentId}}\",\n  \"version\": 1\n}" }, "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/assignee" } },
+      { "name": "Dashboard summary", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/dashboard/summary" } }
+    ] },
+    { "name": "Admin management", "item": [
+      { "name": "List staff", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/users?role=AGENT,ADMIN" } },
+      { "name": "Create agent", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Agent Example\",\n  \"email\": \"agent@example.test\",\n  \"password\": \"TemporaryPass123!\"\n}" }, "url": "{{baseUrl}}/api/v1/users" } },
+      { "name": "Create category", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Facilities\",\n  \"description\": \"Building and office issues\"\n}" }, "url": "{{baseUrl}}/api/v1/categories" } },
+      { "name": "Deactivate category", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"isActive\": false\n}" }, "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}" } }
+    ] }
+  ]
+}

@@ -4,17 +4,25 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test/utils";
 import { NewRequestPage } from "./NewRequestPage";
 
-const create = vi.fn();
+const { create, listCategories } = vi.hoisted(() => ({ create: vi.fn(), listCategories: vi.fn() }));
 vi.mock("../../api/endpoints/requests", () => ({ requestsApi: { create: (...a: unknown[]) => create(...a) } }));
+vi.mock("../../api/endpoints/categories", () => ({ categoriesApi: { list: listCategories } }));
 
 async function fillValid(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole("option", { name: "HARDWARE" });
   await user.type(screen.getByLabelText("Title"), "Printer jams");
   await user.selectOptions(screen.getByLabelText("Category"), "HARDWARE");
   await user.type(screen.getByLabelText("What's happening?"), "It jams on every single page today.");
 }
 
 describe("NewRequestPage", () => {
-  beforeEach(() => create.mockReset());
+  beforeEach(() => {
+    create.mockReset();
+    listCategories.mockReset().mockResolvedValue([{
+      id: "HARDWARE", name: "HARDWARE", description: null, isActive: true,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    }]);
+  });
 
   it("validates required fields before submitting", async () => {
     renderWithProviders(<NewRequestPage />);

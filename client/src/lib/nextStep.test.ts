@@ -4,7 +4,7 @@ import type { ServiceRequest, Role } from "../api/types";
 
 const base: ServiceRequest = {
   id: "r1", reference: "SR-00001", title: "t", description: "d",
-  category: "NETWORK", priority: "HIGH", status: "OPEN", version: 1,
+  categoryId: "NETWORK", category: "NETWORK", priority: "HIGH", status: "OPEN", version: 1,
   customer: { id: "c", name: "Ngozi Okafor", role: "CUSTOMER" },
   assignee: null, latestNote: null, resolvedAt: null,
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),

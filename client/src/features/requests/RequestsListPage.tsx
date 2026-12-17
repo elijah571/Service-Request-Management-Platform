@@ -6,6 +6,7 @@ import { usersApi } from "../../api/endpoints/users";
 import { queryKeys } from "../../api/queryKeys";
 import { useAuth } from "../../auth/AuthContext";
 import { useRequestFilters } from "./useRequestFilters";
+import { categoriesApi } from "../../api/endpoints/categories";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Button } from "../../components/Button";
 import { Banner } from "../../components/Banner";
@@ -16,7 +17,7 @@ import { RequestCard } from "../../components/RequestCard";
 import { Pagination } from "../../components/Pagination";
 import { EmptyState } from "../../components/EmptyState";
 import { DelayedSkeleton } from "../../components/Skeleton";
-import { STATUS_META, STATUS_ORDER, PRIORITY_ORDER, PRIORITY_META, CATEGORY_ORDER, CATEGORY_META } from "../../lib/status";
+import { STATUS_META, STATUS_ORDER, PRIORITY_ORDER, PRIORITY_META } from "../../lib/status";
 import type { RequestStatus } from "../../api/types";
 
 const ACTIVE: RequestStatus[] = ["OPEN", "IN_PROGRESS", "ON_HOLD", "RESOLVED"];
@@ -92,7 +93,7 @@ export function RequestsListPage() {
         {query.isLoading ? (
           <DelayedSkeleton />
         ) : rows.length === 0 ? (
-          <EmptyRequests role={role} filtered={hasFilters(filters)} onClear={() => update({ q: undefined, status: undefined, priority: undefined, category: undefined, assigneeId: undefined })} />
+          <EmptyRequests role={role} filtered={hasFilters(filters)} onClear={() => update({ q: undefined, status: undefined, priority: undefined, categoryId: undefined, assigneeId: undefined })} />
         ) : (
           <>
             <div className="hidden sm:block">
@@ -114,7 +115,7 @@ export function RequestsListPage() {
 }
 
 function hasFilters(f: RequestFilters) {
-  return !!(f.q || f.status?.length || f.priority || f.category || f.assigneeId);
+  return !!(f.q || f.status?.length || f.priority || f.categoryId || f.assigneeId);
 }
 
 function CustomerControls({ filters, update, search, setSearch, rows, counts = [] }: {
@@ -153,6 +154,7 @@ function StaffControls({ filters, update, search, setSearch, isAdmin, staff }: {
   filters: RequestFilters; update: (p: Partial<RequestFilters>) => void; search: string; setSearch: (s: string) => void;
   isAdmin: boolean; staff: { id: string; name: string; pendingCount: number }[];
 }) {
+  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: categoriesApi.list });
   const sortValue = `${filters.sortBy}:${filters.sortOrder}`;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -164,9 +166,9 @@ function StaffControls({ filters, update, search, setSearch, isAdmin, staff }: {
       <FilterChip label="Priority" summary={filters.priority ? PRIORITY_META[filters.priority].label : "Any"}
         selected={filters.priority ? [filters.priority] : []} onChange={(v) => update({ priority: v[0] as RequestFilters["priority"] })}
         options={PRIORITY_ORDER.map((p) => ({ value: p, label: PRIORITY_META[p].label }))} />
-      <FilterChip label="Category" summary={filters.category ? CATEGORY_META[filters.category].label : "Any"}
-        selected={filters.category ? [filters.category] : []} onChange={(v) => update({ category: v[0] as RequestFilters["category"] })}
-        options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_META[c].label }))} />
+      <FilterChip label="Category" summary={categories.data?.find((c) => c.id === filters.categoryId)?.name ?? "Any"}
+        selected={filters.categoryId ? [filters.categoryId] : []} onChange={(v) => update({ categoryId: v[0] })}
+        options={(categories.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
       {isAdmin && (
         <FilterChip label="Assigned to" summary={assigneeSummary(filters.assigneeId, staff)}
           selected={filters.assigneeId ? [filters.assigneeId] : []} onChange={(v) => update({ assigneeId: v[0] })}

@@ -18,6 +18,7 @@ const EnvSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  REDIS_URL: z.string().url().optional(),
 
   // The signing key for access tokens. A short secret is a real security hole,
   // so the app refuses to start without a strong one.
@@ -38,6 +39,7 @@ const EnvSchema = z.object({
     .int()
     .positive()
     .default(15 * 60 * 1000),
+  GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
 
   // Only needed by the seed script.
   SEED_ADMIN_EMAIL: z.string().email().optional(),
@@ -55,6 +57,34 @@ const EnvSchema = z.object({
   CODE_TTL_MINUTES: z.coerce.number().int().positive().default(10),
   CODE_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+}).superRefine((value, context) => {
+  if (value.NODE_ENV === "production" && !value.REDIS_URL) {
+    context.addIssue({ code: "custom", path: ["REDIS_URL"], message: "REDIS_URL is required in production for shared cache and rate limits" });
+  }
+  if (value.NODE_ENV === "production" && value.REDIS_URL) {
+    try {
+      if (new URL(value.REDIS_URL).protocol !== "rediss:") throw new Error();
+    } catch {
+      context.addIssue({ code: "custom", path: ["REDIS_URL"], message: "Production Redis must use TLS (rediss://)" });
+    }
+  }
+  if (value.NODE_ENV === "production" && value.TRUST_PROXY === 0) {
+    context.addIssue({ code: "custom", path: ["TRUST_PROXY"], message: "Set TRUST_PROXY to the trusted TLS proxy hop count in production" });
+  }
+  if (value.NODE_ENV === "production") {
+    const origins = value.CORS_ORIGIN.split(",").map((item) => item.trim()).filter(Boolean);
+    if (origins.length === 0) {
+      context.addIssue({ code: "custom", path: ["CORS_ORIGIN"], message: "Configure at least one exact HTTPS frontend origin" });
+    }
+    for (const origin of origins) {
+      try {
+        if (new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin) throw new Error();
+      } catch {
+        context.addIssue({ code: "custom", path: ["CORS_ORIGIN"], message: "Production CORS origins must be exact HTTPS origins without paths" });
+        break;
+      }
+    }
+  }
 });
 
 const parsed = EnvSchema.safeParse(process.env);

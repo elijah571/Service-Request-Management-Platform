@@ -11,7 +11,7 @@
 ## 1. Summary
 
 - Customers submit service requests. Administrators assign them to agents (Koonage engineers). Agents work them through a defined lifecycle to resolution. Every change is recorded in an append-only timeline.
-- The system is a **modular monolith**: one Express 5 + TypeScript API, one PostgreSQL database and one React single-page app. Modules have clear boundaries, so one can be extracted later if measurements justify it.
+- The system is a **modular monolith**: one Express 5 + TypeScript API, one PostgreSQL database and one React single-page app. Modules have clear boundaries, so one can be extracted later if measurements justify it. Architecture decisions are recorded under [`docs/decisions`](./decisions/).
 - **Access control has three layers:** authentication on every protected route, role guards on admin routes, and scope filters inside every database query. Customers see only their own requests, and agents only the requests assigned to them.
 - **Sessions** use short-lived access tokens and rotating refresh tokens in httpOnly cookies, so page scripts can never read a token.
 - **Data integrity is enforced by the database as well as the code:** foreign keys, unique and check constraints, transactions, optimistic locking and idempotency keys.
@@ -61,6 +61,7 @@ These are planned in [Future improvements](#17-future-improvements).
 | Registration and login | Email + password, bcrypt hashing; short-lived access token and rotating refresh token in httpOnly cookies | `modules/auth` |
 | Authentication and authorization | `authenticate` middleware, `authorize(role)` guard, ownership scoping in services | `middleware/`, `requests.service.ts` |
 | At least two roles (Customer, Administrator) | Three roles: `CUSTOMER`, `AGENT`, `ADMIN`; registration always creates `CUSTOMER`; admins create agents | `users` table, `modules/users`, seed script |
+| Categories | Active categories are listed for request forms; admins create and deactivate categories; existing category values are migrated into a lookup table | `modules/categories`, `request_categories` |
 | Request with title, description, category, priority, status | `POST /api/v1/requests`, validated by Zod; status starts at `OPEN` | `modules/requests` |
 | Customers view their own requests | Every customer query is filtered by `customer_id` | `scopeFor(user)` |
 | Administrators view all requests | Admin scope has no filter | `scopeFor(user)` |
@@ -159,6 +160,7 @@ service-request-management-platform/
     │   │   └── env.ts               # configuration, validated at startup
     │   ├── lib/
     │   │   ├── prisma.ts            # one shared Prisma client
+    │   │   ├── redis.ts             # scoped cache and shared limiter connection
     │   │   ├── logger.ts            # pino logger with redaction
     │   │   ├── jwt.ts               # sign and verify access tokens
     │   │   ├── cookies.ts           # cookie names and secure options
@@ -171,6 +173,7 @@ service-request-management-platform/
     │   │   ├── rateLimit.ts
     │   │   └── errorHandler.ts
     │   ├── modules/
+    │   │   ├── categories/          # managed request categories
     │   │   ├── auth/
     │   │   │   ├── auth.routes.ts
     │   │   │   ├── auth.controller.ts
@@ -251,6 +254,7 @@ Each step can stop the request early with a clear error. Public routes (`/auth/r
 erDiagram
     USERS ||--o{ SERVICE_REQUESTS : submits
     USERS |o--o{ SERVICE_REQUESTS : "is assigned"
+    REQUEST_CATEGORIES ||--o{ SERVICE_REQUESTS : classifies
     SERVICE_REQUESTS ||--o{ REQUEST_EVENTS : "has timeline"
     USERS ||--o{ REQUEST_EVENTS : performs
     USERS ||--o{ REFRESH_TOKENS : "has sessions"
@@ -270,14 +274,25 @@ erDiagram
         int reference_no UK "shown as SR-00042"
         varchar title "max 150"
         text description "max 5000"
-        request_category category
+        uuid category_id FK
         request_priority priority "default MEDIUM"
         request_status status "default OPEN"
         uuid customer_id FK
         uuid assignee_id FK "nullable"
         int version "optimistic lock"
         uuid idempotency_key "nullable"
+        char idempotency_hash "nullable SHA-256"
         timestamptz resolved_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    REQUEST_CATEGORIES {
+        uuid id PK
+        varchar name UK
+        varchar description "nullable"
+        boolean is_active
+        uuid created_by_id FK "nullable"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -312,15 +327,21 @@ erDiagram
 | `user_role` | `CUSTOMER`, `AGENT`, `ADMIN` |
 | `request_status` | `OPEN`, `IN_PROGRESS`, `ON_HOLD`, `RESOLVED`, `CLOSED`, `CANCELLED` |
 | `request_priority` | `LOW`, `MEDIUM`, `HIGH`, `URGENT` |
-| `request_category` | `HARDWARE`, `SOFTWARE`, `NETWORK`, `ACCOUNT`, `BILLING`, `OTHER` |
 | `event_type` | `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED` |
+
+Request categories live in `request_categories` rather than a PostgreSQL enum.
+The migration seeds the original six names and preserves every existing
+request's category association. Admins can add categories and deactivate them;
+inactive categories remain attached to old requests but cannot be selected for
+new submissions.
 
 ### 7.2 Design notes
 
 - **Current state and history are separate.** `service_requests` holds the current status and assignee, for fast reads. `request_events` holds the full history and is append-only: rows are never updated or deleted. One table records creation, status changes and assignment changes, so the customer timeline and the admin audit trail come from one query.
 - **Primary keys are UUIDs.** They can be generated anywhere and cannot be guessed. This is defense in depth only; access is still checked on every request. `reference_no`, shown as `SR-00042`, gives people a short number to quote.
 - **Optimistic locking.** `version` increases by one on every change. An update succeeds only if the client sends the version it last saw.
-- **Idempotency.** A unique constraint on `(customer_id, idempotency_key)` stops a double click or a network retry from creating two requests.
+- **Idempotency.** A unique constraint on `(customer_id, idempotency_key)` stops concurrent retries from creating duplicate requests. The transaction commits the request, its creation event and a SHA-256 fingerprint of the validated payload together. Replays with the same body return the original request; reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
+- **Consistent list reads.** A list page and its total count are read in one repeatable-read transaction so concurrent writes cannot make the rows disagree with the pagination metadata.
 - **Refresh tokens are stored hashed** (SHA-256), like passwords, so a database leak does not leak live sessions. Each sign-in starts a token *family*. Every refresh replaces the token and records `replaced_by_id`, which makes reuse detectable.
 - **Timestamps** are `timestamptz`, stored in UTC. The client shows them in the user's time zone.
 - **Enums** are database types, so the database itself rejects invalid values.
@@ -336,6 +357,8 @@ erDiagram
 | `service_requests(customer_id, created_at DESC)` | A customer's list, newest first |
 | `service_requests(status, created_at DESC)` | Admin list filtered by status; dashboard counts |
 | `service_requests(assignee_id, status)` | An agent's queue and dashboard; the "unassigned" filter |
+| `service_requests(category_id, status)` | Category/status filters and admin views |
+| `request_categories(is_active, name)` | Active category picker and admin category management |
 | `service_requests(customer_id, idempotency_key)` unique | Duplicate-submission protection |
 | `service_requests(reference_no)` unique | Lookup by reference number |
 | GIN trigram on `title` and `description` | Case-insensitive search with `ILIKE '%term%'` |
@@ -449,6 +472,10 @@ These are written down so everyone means the same thing by "resolved".
 | GET | `/api/v1/auth/me` | Signed in | Current user |
 | GET | `/api/v1/users?role=AGENT` | Admin | Staff list for the assignee picker and the team page |
 | POST | `/api/v1/users` | Admin | Create an agent account (this endpoint cannot create admins) |
+| GET | `/api/v1/categories` | Signed in | List active categories |
+| GET | `/api/v1/categories?includeInactive=true` | Admin | Include inactive categories |
+| POST | `/api/v1/categories` | Admin | Create a request category |
+| PATCH | `/api/v1/categories/:id` | Admin | Rename, describe, activate or deactivate a category |
 | POST | `/api/v1/requests` | Customer | Submit a request (optional `Idempotency-Key` header) |
 | GET | `/api/v1/requests` | Signed in | List, scoped: customers see their own, agents their assigned, admins all |
 | GET | `/api/v1/requests/:id` | Owner, assignee or admin | Request detail with timeline |
@@ -456,20 +483,20 @@ These are written down so everyone means the same thing by "resolved".
 | PATCH | `/api/v1/requests/:id/assignee` | Admin | Assign or unassign: `{ assigneeId or null, version }` |
 | GET | `/api/v1/dashboard/summary` | Signed in | Counts, scoped by role |
 
-**List filters:** `q` (searches title and description), `status` (comma-separated), `priority`, `category` and `assigneeId` (a user ID or `unassigned`), plus pagination and sorting.
+**List filters:** `q` (searches title and description), `status` (comma-separated), `priority`, `categoryId` (a category UUID) and `assigneeId` (a user ID or `unassigned`), plus pagination and sorting.
 
 ### 9.3 Status and error codes
 
 | HTTP | `code` | When |
 |---|---|---|
-| 200 / 201 | — | Success / created. Replaying an idempotent create returns 200 with the original request. |
+| 200 / 201 | — | Success / created. Replaying an idempotent create with the same payload returns 200 with the original request. |
 | 400 | `VALIDATION_ERROR` | Input fails the schema; `details` lists each field |
 | 400 | `INVALID_ASSIGNEE` | The chosen assignee does not exist or is not staff (`AGENT` or `ADMIN`) |
 | 401 | `UNAUTHORIZED` | Access token missing, invalid or expired (the client then calls `/auth/refresh` once), or the refresh token is invalid |
 | 403 | `FORBIDDEN` | Signed in, but the role is not allowed |
 | 403 | `FORBIDDEN_ORIGIN` | A state-changing request came from another site (CSRF defense) |
 | 404 | `NOT_FOUND` | The resource does not exist **or** belongs to someone else |
-| 409 | `EMAIL_TAKEN`, `INVALID_STATUS_TRANSITION`, `VERSION_CONFLICT`, `REQUEST_FINALIZED` | The request conflicts with the current state (for example, assigning a closed request) |
+| 409 | `EMAIL_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATUS_TRANSITION`, `VERSION_CONFLICT`, `REQUEST_FINALIZED` | The request conflicts with the current state (for example, reusing an idempotency key with a different body) |
 | 429 | `RATE_LIMITED` | Too many attempts |
 | 500 | `INTERNAL_ERROR` | Unexpected error; details are logged, never returned |
 | 503 | `SERVICE_UNAVAILABLE` | The database cannot be reached |
@@ -488,7 +515,7 @@ The main risk is **broken object-level authorization** (number 1 on the OWASP AP
 The `authenticate` middleware reads the access token from its httpOnly cookie, checks the signature, algorithm (`HS256` only) and expiry, then loads the user from the database. If the user no longer exists, the request is rejected. The token carries only the user ID (`sub`). **The role always comes from the database**, so a demoted or deleted user loses access on their next request, not when their token expires.
 
 **2. Admin functions are guarded at the route.**
-Admin-only routes (assigning requests, creating agents, listing staff) use `authorize('ADMIN')`, so customers and agents get `403`. Creating a request uses `authorize('CUSTOMER')`. Because the guard is attached to the routes, a new admin endpoint is protected as soon as it is added to the admin route group.
+Admin-only routes (assigning requests, creating agents, listing staff, and managing categories) use `authorize('ADMIN')`, so customers and agents get `403`. Creating a request uses `authorize('CUSTOMER')`. Because the guard is attached to each route, an admin endpoint is protected at the HTTP boundary.
 
 **3. Ownership is enforced inside the query, not after it.**
 One helper builds the filter used by every read and write:
@@ -527,15 +554,17 @@ A request outside the caller's scope (another customer's, or one not assigned to
 | Threat | Control |
 |---|---|
 | Password theft from the database | bcrypt with cost factor 12; passwords limited to 72 bytes (bcrypt's input limit) |
-| Brute force and credential stuffing | Rate limit on login and register (10 attempts per 15 minutes per IP) and on refresh |
+| Brute force and credential stuffing | Global API limit plus a stricter login/register/reset limit; Redis shares counters across instances |
 | Account enumeration | Same error for a wrong email and a wrong password; a dummy hash is checked when the email does not exist, so response times match |
 | SQL injection | Prisma uses parameterized queries; raw SQL appears only in migrations |
 | Cross-site scripting | React escapes output; request text is never rendered as HTML |
 | Token theft through XSS | Tokens live only in httpOnly cookies, so JavaScript cannot read them; 15-minute access tokens; refresh rotation with reuse detection; HTTPS only; tokens never logged |
-| Cross-site request forgery (CSRF) | `SameSite=Strict` cookies, plus an Origin check that rejects state-changing requests from other sites with `403 FORBIDDEN_ORIGIN` |
+| Cross-site request forgery (CSRF) | `SameSite=Strict` cookies; unsafe production requests require an allowlisted Origin or Referer and reject missing or foreign sources with `403 FORBIDDEN_ORIGIN` |
 | Secret leakage | Secrets live only in environment variables; the app will not start if `JWT_SECRET` is shorter than 32 characters |
 | Large payloads and denial of service | 100 KB body limit, field length limits, `pageSize` of at most 100 |
-| Cross-origin abuse | Same-origin deployment through the Vercel proxy; CORS allowlist only for local tools; Helmet security headers |
+| Cross-origin abuse | Exact CORS allowlist; Helmet CSP, HSTS in production, `nosniff`, and frame denial; HTTPS enforced behind the configured trusted proxy |
+| Missing authentication on a new API route | Global `/api/v1` auth guard; only the explicit public-route allowlist is exempt |
+| Excessive database privileges | Compose API uses a DML-only database role; `DIRECT_URL` is reserved for migrations |
 | Leaking internals | 500 responses carry a generic message; details go only to the logs |
 
 **7. Tests prove it.** Integration tests check that:
@@ -611,10 +640,10 @@ Section 4 estimates about 3 writes and 30 reads per second at peak. PostgreSQL h
 | # | Bottleneck as usage grows | Fix |
 |---|---|---|
 | 1 | **Database connections.** Each API instance opens a pool, so more instances can exceed PostgreSQL's connection limit. | Size pools deliberately (instances × pool size < `max_connections`), then add PgBouncer in transaction mode. |
-| 2 | **Dashboard counts** run a `GROUP BY` on every page load. | Cache the admin summary in Redis for 30–60 seconds. Later, keep counters updated in the same transaction as each status change, or use a materialized view. |
+| 2 | **Dashboard counts** run a `GROUP BY` on cache expiry. | Redis caches scoped summaries for 5 seconds. Later, keep counters updated in the same transaction as each status change, or use a materialized view. |
 | 3 | **Deep pagination.** `OFFSET 50000` and `COUNT(*)` get slower as tables grow. | Keyset (cursor) pagination on `(created_at, id)`, and approximate counts for large results. |
 | 4 | **Text search** gets heavier and needs relevance ranking. | PostgreSQL full-text search (`tsvector` with a GIN index). A dedicated search engine such as OpenSearch only if requirements outgrow it. |
-| 5 | **Rate limits** are counted in each instance's memory, so the real limit grows with the number of instances. | Move the rate-limit store to Redis. |
+| 5 | **Rate limits** add Redis round trips. | Redis shares global and authentication counters across instances; monitor Redis latency and availability. |
 | 6 | **Slow side work** (emails, notifications, exports) would block requests. | A queue (for example BullMQ on Redis) with background workers, plus the transactional outbox pattern: the event and an outbox row are written in one transaction, so every committed change produces its notification. |
 | 7 | **Read load** from admins and reports. | A read replica for dashboards and reports; writes stay on the primary. |
 | 8 | **Table growth** over the years. | Archive closed requests older than N months; partition `request_events` by month once it reaches tens of millions of rows. |
@@ -642,7 +671,7 @@ Section 4 estimates about 3 writes and 30 reads per second at peak. PostgreSQL h
 | Current assignee | `assignee_id` on the request | An assignments table as the source of truth | Fast list and filter queries | Assignment history lives in events, not in its own table | A request needs several assignees |
 | Concurrency | Optimistic locking with `version` | Row locks (`SELECT … FOR UPDATE`) | No locks held while a person is thinking; the slower update gets a clear 409 | The client must send `version` and handle 409 | — |
 | Duplicate submissions | Idempotency key + unique constraint | Disabling the submit button only | Safe even when the network retries | One extra column and index | — |
-| Categories | Enum | A categories table managed by admins | Simple; validated by the database | A new category needs a migration | The business wants to manage categories itself |
+| Categories | PostgreSQL enum | A lookup table managed by admins | Existing requests keep a stable foreign key; business changes do not need schema migrations | One join when returning the category name | Categories need localization or a separate workflow |
 | Pagination | Offset | Cursor (keyset) | Simple; supports page numbers in the UI | Slow on very deep pages | Tables reach millions of rows |
 | API shape | Separate action endpoints for status and assignment | One generic `PATCH /requests/:id` | Each action has its own rules, permission and event | More endpoints | — |
 | Layering | No repository layer | A repository per entity | Prisma is already a typed data layer | Services depend on Prisma directly | The ORM must change, or per-query caching is needed |
@@ -671,7 +700,7 @@ Improvements for additional time are listed, in priority order, in section 17.
 | Brute-force login | Account takeover | Per-IP rate limiting; generic error messages | Per-account backoff, CAPTCHA after repeated failures, breached-password check |
 | Leaked `JWT_SECRET` | Anyone can create valid tokens | Secret only in environment variables; length checked at startup | Key IDs (`kid`) and scheduled key rotation |
 | Bad migration or deploy | Downtime or data loss | Migrations run before the new version starts; readiness check gates traffic | Expand-and-contract migrations, a staging environment, one-step rollback |
-| Several instances with an in-memory rate limiter | Effective limit multiplied by the instance count | — | Redis-backed rate limiter |
+| Redis unavailable | Requests cannot use shared cache or distributed limits | Production readiness checks Redis; startup requires its TLS URL | Alert on Redis readiness and latency; restore the managed Redis service |
 | Silent errors | Customers discover problems first | Structured JSON logs with request IDs; graceful shutdown | Error tracking (for example Sentry); metrics and alerts on 5xx rate and p95 latency |
 | Free hosting tiers | Slow first request after idle time; limited database guarantees | Acceptable for the demo | Always-on instances; a paid database plan with backups |
 | Personal data in logs | Privacy breach | Cookie and authorization headers redacted; request bodies not logged | Data retention policy; restricted log access |
@@ -723,11 +752,14 @@ flowchart LR
 | Variable | Used by | Purpose |
 |---|---|---|
 | `DATABASE_URL` | API | PostgreSQL connection string |
+| `DIRECT_URL` | Prisma CLI | Schema-owner connection used for migrations; keep separate from the API runtime role |
+| `REDIS_URL` | API | Redis URL; required with TLS (`rediss://`) in production for cache and shared rate limits |
 | `JWT_SECRET` | API | Access-token signing key (at least 32 characters) |
 | `ACCESS_TOKEN_TTL` | API | Access-token lifetime (default `15m`) |
 | `REFRESH_TOKEN_TTL_DAYS` | API | Refresh-token lifetime in days (default `7`) |
 | `CORS_ORIGIN` | API | Allowed frontend origins, comma-separated; also used by the Origin check |
 | `TRUST_PROXY` | API | Number of proxies in front of the API (2 in production: Vercel and Render) |
+| `GLOBAL_RATE_LIMIT_MAX` | API | Maximum requests per IP per rate-limit window (default `300`) |
 | `NODE_ENV`, `PORT` | API | Runtime settings |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Seed script | First admin account |
 The client needs no variables. It calls `/api` on its own origin, and `vercel.json` forwards those calls to the Render URL.
@@ -792,4 +824,4 @@ and recorded here so the document stays in sync with the code.
 
 ---
 
-*AI tool usage during development is described separately in [`AI_USAGE.md`](./AI_USAGE.md).*
+*AI tool usage during development is described separately in [`AI_USAGE.md`](./AI_USAGE.md). The course-to-project coverage matrix is [`REQUIREMENTS_TRACEABILITY.md`](./REQUIREMENTS_TRACEABILITY.md).*

@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { env } from "../config/env";
+import { AppError } from "../utils/AppError";
 
 /**
  * Minimal credentialed CORS for the allowlisted origins. In production the SPA
@@ -9,11 +10,15 @@ import { env } from "../config/env";
  */
 export const cors: RequestHandler = (req, res, next) => {
   const origin = req.get("origin");
+  res.setHeader("Vary", "Origin");
+
+  if (origin && !env.corsOrigins.includes(origin)) {
+    throw AppError.forbiddenOrigin();
+  }
 
   if (origin && env.corsOrigins.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
-    res.setHeader("Vary", "Origin");
     res.setHeader(
       "Access-Control-Allow-Methods",
       "GET,POST,PATCH,DELETE,OPTIONS",

@@ -30,9 +30,9 @@ export function Pagination({
   const to = Math.min(total, page * pageSize);
   const btn = "flex h-[30px] min-w-[30px] items-center justify-center rounded-[6px] border border-line px-2 text-[13px] disabled:opacity-40";
   return (
-    <div className="flex items-center justify-between">
+    <nav aria-label="Request pages" className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-[13px] text-ink-2">Showing {from}–{to} of {total}</p>
-      <div className="flex items-center gap-1.5">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
         <button className={btn} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
           <Icon name="chevron-down" size={14} className="rotate-90" />
         </button>
@@ -40,7 +40,7 @@ export function Pagination({
           p === "…" ? (
             <span key={`e${i}`} className="px-1 text-ink-3">…</span>
           ) : (
-            <button key={p} onClick={() => onPage(p)} className={cn(btn, p === page && "border-ink bg-ink text-white")}>
+            <button key={p} aria-current={p === page ? "page" : undefined} aria-label={`Page ${p}`} onClick={() => onPage(p)} className={cn(btn, p === page && "border-ink bg-ink text-white")}>
               {p}
             </button>
           ),
@@ -49,6 +49,6 @@ export function Pagination({
           <Icon name="chevron-down" size={14} className="-rotate-90" />
         </button>
       </div>
-    </div>
+    </nav>
   );
 }
