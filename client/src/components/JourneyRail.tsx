@@ -20,9 +20,9 @@ export function JourneyRail({ request, role }: { request: ServiceRequestDetail; 
 
   return (
     <div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-[15px] font-semibold text-ink">Where this request is</h2>
-        <p className="text-[13px] text-ink-2">
+        <p className="text-[12.5px] leading-snug text-ink-2 sm:text-right sm:text-[13px]">
           {next.lead}{" "}
           {next.bold && <span className="font-medium text-ink">{next.bold}</span>}
           {next.bold && next.tail ? " " : ""}

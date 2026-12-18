@@ -36,16 +36,16 @@ export function ActivityFeed({ events }: { events: RequestEvent[] }) {
   const ordered = [...events].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return (
     <ol className="relative">
-      <span className="absolute left-[71px] top-2 bottom-2 w-0.5 bg-line-2" aria-hidden />
+      <span className="absolute bottom-2 left-[98px] top-2 w-0.5 bg-line-2 sm:left-[129px]" aria-hidden />
       {ordered.map((e) => {
         const d = new Date(e.createdAt);
         return (
-          <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
-            <div className="w-[106px] shrink-0 pt-0.5 text-right text-[12px] text-ink-2">
+          <li key={e.id} className="relative flex gap-2 pb-5 last:pb-0 sm:gap-3">
+            <div className="w-20 shrink-0 pt-0.5 text-right text-[11px] text-ink-2 sm:w-[106px] sm:text-[12px]">
               <div>{format(d, "EEE d MMM")}</div>
               <div>{format(d, "HH:mm")}</div>
             </div>
-            <div className="relative z-10 mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 border-line bg-surface text-ink-2">
+            <div className="relative z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-line bg-surface text-ink-2 sm:h-[22px] sm:w-[22px]">
               <Icon name={statusIcon(e)} size={12} />
             </div>
             <div className="min-w-0 flex-1">

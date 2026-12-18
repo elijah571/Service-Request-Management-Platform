@@ -99,8 +99,8 @@ function CategoryManager() {
         {error && <p role="alert" className="mt-2 text-[12.5px] text-cancelled-text">{error}</p>}
         {categories.isError && <p role="alert" className="mt-3 text-[13px] text-cancelled-text">Categories could not be loaded.</p>}
         <ul className="mt-3 divide-y divide-line-2">
-          {categories.data?.map((category) => <li key={category.id} className="flex items-center justify-between gap-3 py-2.5">
-            <span className="text-[13.5px] text-ink">{category.name}{category.description && <span className="ml-2 text-ink-2">{category.description}</span>}</span>
+          {categories.data?.map((category) => <li key={category.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0 break-words text-[13.5px] text-ink">{category.name}{category.description && <span className="ml-2 text-ink-2">{category.description}</span>}</span>
             <Button size="sm" variant="secondary" loading={toggle.isLoading && toggle.originalArgs?.id === category.id} onClick={() => void toggleCategory(category)}>
               {category.isActive ? "Deactivate" : "Activate"}
             </Button>

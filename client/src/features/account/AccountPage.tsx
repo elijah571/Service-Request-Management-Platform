@@ -50,7 +50,7 @@ export function AccountPage() {
     <>
       <PageHeader title="Account settings" />
       <PageBody>
-        <div className="max-w-[720px] space-y-4">
+        <div className="mx-auto w-full max-w-[720px] space-y-4">
           <Panel>
             <PanelHeader title="Profile" />
             <PanelBody>
@@ -95,5 +95,5 @@ export function AccountPage() {
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
-  return <div className="flex gap-4"><dt className="w-28 shrink-0 text-ink-2">{label}</dt><dd className="font-medium text-ink">{value}</dd></div>;
+  return <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 sm:gap-4"><dt className="text-ink-2">{label}</dt><dd className="min-w-0 break-words font-medium text-ink">{value}</dd></div>;
 }

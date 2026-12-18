@@ -17,8 +17,8 @@ export function PanelHeader({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-line-2 px-[18px] py-3.5">
-      <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
+    <div className="flex flex-col gap-2 border-b border-line-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-[18px]">
+      <h2 className="min-w-0 text-[15px] font-semibold text-ink">{title}</h2>
       {right}
     </div>
   );
