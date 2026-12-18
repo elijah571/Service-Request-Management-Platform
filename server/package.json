@@ -17,6 +17,7 @@
     "migrate:deploy": "prisma migrate deploy",
     "migrate:reset": "prisma migrate reset --force",
     "seed": "prisma db seed",
+    "seed:admin": "tsx prisma/seed-admin.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run tests/integration",

@@ -1,13 +1,13 @@
-# Render blueprint: the API web service + a managed PostgreSQL database.
-# Migrations run before the new version starts; readiness gates traffic.
+# Render blueprint: the Dockerized API web service + managed PostgreSQL.
+# The container entrypoint applies migrations; readiness gates traffic.
 services:
   - type: web
     name: srm-api
-    runtime: node
+    runtime: docker
     rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: free
-    buildCommand: npm ci && npm run build
-    startCommand: npm run migrate:deploy && npm start
     healthCheckPath: /api/ready
     envVars:
       - key: NODE_ENV

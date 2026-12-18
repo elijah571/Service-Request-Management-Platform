@@ -128,7 +128,7 @@ docs/                  # architecture, testing and AI-usage notes
 docs/decisions/        # architecture decision records
 server/                # the API (see docs/ARCHITECTURE.md §6.1)
 client/vercel.json     # Vercel SPA hosting + /api/* proxy to the API
-render.yaml            # API + managed PostgreSQL blueprint
+render.yaml            # Docker API + managed PostgreSQL blueprint
 ```
 
 ## Deployment
