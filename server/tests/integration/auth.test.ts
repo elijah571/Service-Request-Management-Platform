@@ -261,6 +261,28 @@ describe("Origin check (CSRF)", () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("FORBIDDEN_ORIGIN");
   });
+  it("allows additional configured origins for CORS and state-changing requests", async () => {
+    const secondOrigin = "http://localhost:4173";
+    env.corsOrigins.push(secondOrigin);
+    try {
+      const preflight = await request(app)
+        .options("/api/v1/auth/login")
+        .set("Origin", secondOrigin)
+        .set("Access-Control-Request-Method", "POST");
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers["access-control-allow-origin"]).toBe(secondOrigin);
+
+      await createUser(CUSTOMER);
+      const login = await request(app)
+        .post("/api/v1/auth/login")
+        .set("Origin", secondOrigin)
+        .send({ email: CUSTOMER.email, password: CUSTOMER.password });
+      expect(login.status).toBe(200);
+      expect(login.headers["access-control-allow-origin"]).toBe(secondOrigin);
+    } finally {
+      env.corsOrigins.splice(env.corsOrigins.indexOf(secondOrigin), 1);
+    }
+  });
   it("accepts an allowed origin and a missing origin", async () => {
     await createUser(CUSTOMER);
     expect((await request(app).post("/api/v1/auth/login").set("Origin", "http://localhost:5173").send({ email: CUSTOMER.email, password: CUSTOMER.password })).status).toBe(200);
