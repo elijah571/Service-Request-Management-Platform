@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.test
+.env.prod
 .env.local
 *.log
 coverage/
