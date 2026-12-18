@@ -8,7 +8,7 @@ import {
   useResendVerificationEmailMutation,
   useVerifyEmailMutation,
 } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
 import { homePathFor } from "../../app/home";
@@ -38,9 +38,15 @@ export function VerifyEmail() {
       toast({ message: `Email verified. Welcome, ${firstName(user.name)}.` });
       navigate(homePathFor(user.role), { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "INVALID_CODE")
-        setError(`That code isn't right. ${(err.raw as { error?: { details?: { attemptsLeft?: number } } })?.error?.details?.attemptsLeft ?? 0} attempts left.`);
-      else if (err instanceof ApiError && err.code === "CODE_EXPIRED") setError("This code has expired. Send a new one.");
+      if (isApiError(err) && err.code === "INVALID_CODE") {
+        const attemptsLeft =
+          err.details &&
+          "attemptsLeft" in err.details &&
+          typeof err.details.attemptsLeft === "number"
+            ? err.details.attemptsLeft
+            : 0;
+        setError(`That code isn't right. ${attemptsLeft} attempts left.`);
+      } else if (isApiError(err) && err.code === "CODE_EXPIRED") setError("This code has expired. Send a new one.");
       else setError("That code isn't right.");
     } finally {
       setBusy(false);

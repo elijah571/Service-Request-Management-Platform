@@ -8,7 +8,7 @@ import { TextField, PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
 import { useRegisterMutation } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 
 const schema = z.object({
   name: z.string().min(1, "Enter your name"),
@@ -28,7 +28,7 @@ export function Register() {
       const res = await registerCustomer(values).unwrap();
       navigate("/verify-email", { state: { email: res.email } });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "EMAIL_TAKEN")
+      if (isApiError(err) && err.code === "EMAIL_TAKEN")
         setError("email", { message: "This email is already registered." });
     }
   }

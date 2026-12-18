@@ -10,7 +10,7 @@ import { TextField, TextareaField, SelectField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PrioritySignal } from "../../components/PrioritySignal";
 import { useToast } from "../../components/Toast";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { PRIORITY_ORDER } from "../../lib/status";
 import type { Priority } from "../../api/types";
 import { cn } from "../../lib/cn";
@@ -52,7 +52,7 @@ export function NewRequestPage() {
       toast({ message: `Request submitted: ${req.reference}`, action: { label: "View", onClick: () => navigate(`/requests/${req.id}`) } });
       navigate(`/requests/${req.id}`);
     } catch (err) {
-      if (err instanceof ApiError && err.details) {
+      if (isApiError(err) && Array.isArray(err.details)) {
         for (const d of err.details) {
           const field = (d.field ?? d.path) as keyof Form | undefined;
           if (field) setError(field, { message: d.message });

@@ -14,7 +14,7 @@ import { AddAgentDialog } from "./AddAgentDialog";
 import { formatDateShort } from "../../lib/format";
 import type { RequestCategory } from "../../api/types";
 import { useToast } from "../../components/Toast";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 
 const TH = "bg-thead px-3.5 py-2.5 text-left text-[12.5px] font-medium text-ink-2 border-b border-line";
 const TD = "px-3.5 py-3 border-b border-line-2 text-[13.5px]";
@@ -72,7 +72,7 @@ function CategoryManager() {
       setName(""); setError(undefined);
       toast({ message: "Category added" });
     } catch (e) {
-      setError(e instanceof ApiError && e.code === "CATEGORY_NAME_TAKEN" ? "That category already exists." : "Couldn't add the category.");
+      setError(isApiError(e) && e.code === "CATEGORY_NAME_TAKEN" ? "That category already exists." : "Couldn't add the category.");
     }
   }
 

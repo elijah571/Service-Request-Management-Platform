@@ -7,7 +7,7 @@ import {
   useForgotPasswordMutation,
   useVerifyResetCodeMutation,
 } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { useFlowEmail, useCountdown, formatCountdown } from "./useAuthFlow";
 
@@ -31,7 +31,7 @@ export function ResetCode() {
       const { resetToken } = await verifyResetCode({ email: email!, code: value }).unwrap();
       navigate("/reset-password", { state: { resetToken } });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "INVALID_CODE") setError("That code isn't right.");
+      if (isApiError(err) && err.code === "INVALID_CODE") setError("That code isn't right.");
       else setError("That code isn't right.");
     } finally {
       setBusy(false);

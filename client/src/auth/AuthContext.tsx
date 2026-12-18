@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useDispatch } from "react-redux";
-import { ApiError } from "../api/client";
+import { isApiError } from "../api/client";
 import { refreshSession } from "../api/refresh";
 import { useLazyCheckSessionQuery, useLogoutMutation, api } from "../api/rtkApi";
 import { onSessionExpired } from "../api/sessionExpiry";
@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setUser(await checkSession().unwrap());
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
+      if (isApiError(err) && err.status === 401) {
         const ok = await refreshSession();
         if (ok) {
           try {

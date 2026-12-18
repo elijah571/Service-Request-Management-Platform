@@ -7,7 +7,7 @@ import { PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
 import { useChangePasswordMutation } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
 import { homePathFor } from "../../app/home";
@@ -40,7 +40,7 @@ export function SetPassword() {
       toast({ message: "Password saved." });
       navigate(user ? homePathFor(user.role) : "/", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "INVALID_CURRENT_PASSWORD")
+      if (isApiError(err) && err.code === "INVALID_CURRENT_PASSWORD")
         setError("temporary", { message: "That temporary password is incorrect." });
     }
   }

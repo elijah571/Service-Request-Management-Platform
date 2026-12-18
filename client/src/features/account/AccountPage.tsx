@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useChangePasswordMutation } from "../../api/rtkApi";
 import { useAuth } from "../../auth/AuthContext";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Panel, PanelHeader, PanelBody } from "../../components/Panel";
 import { PasswordField } from "../../components/form";
@@ -37,7 +37,7 @@ export function AccountPage() {
       reset();
       toast({ message: "Password changed. You've been signed out on other devices." });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "INVALID_CURRENT_PASSWORD") {
+      if (isApiError(err) && err.code === "INVALID_CURRENT_PASSWORD") {
         setError("current", { message: "Your current password is incorrect." });
       }
     }
