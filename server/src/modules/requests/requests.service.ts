@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { Prisma } from "../../generated/prisma/client";
 import { createHash } from "node:crypto";
-import { cacheDeletePrefix, cacheGet, cacheSet } from "../../lib/redis";
+import { cacheGetOrSet, cacheInvalidateNamespace } from "../../lib/redis";
 import type { RequestStatus } from "../../generated/prisma/client";
 import { AppError } from "../../utils/AppError";
 import { toSkipTake, pageMeta } from "../../utils/pagination";
@@ -137,31 +137,31 @@ export async function listRequests(args: {
   };
 
   const { skip, take } = toSkipTake(query);
-  const cacheKey = `srm:cache:requests:list:${createHash("sha256").update(JSON.stringify({ userId: user.id, role: user.role, query })).digest("hex")}`;
-  const cached = await cacheGet<{ items: ReturnType<typeof serializeRequest>[]; meta: ReturnType<typeof pageMeta> }>(cacheKey);
-  if (cached) return cached;
+  const cacheId = createHash("sha256")
+    .update(JSON.stringify({ userId: user.id, role: user.role, query }))
+    .digest("hex");
 
-  const orderBy: Prisma.ServiceRequestOrderByWithRelationInput[] = [
-    { [query.sortBy]: query.sortOrder },
-    { id: query.sortOrder }, // stable tie-breaker
-  ];
+  return cacheGetOrSet({ ns: "requests", id: `list:${cacheId}` }, 10, async () => {
+    const orderBy: Prisma.ServiceRequestOrderByWithRelationInput[] = [
+      { [query.sortBy]: query.sortOrder },
+      { id: query.sortOrder }, // stable tie-breaker
+    ];
 
-  // Read page and total from one snapshot so concurrent inserts/updates cannot
-  // make the response's pagination metadata disagree with its rows.
-  const [rows, total] = await prisma.$transaction(
-    [
-      prisma.serviceRequest.findMany({ where, include: requestInclude, orderBy, skip, take }),
-      prisma.serviceRequest.count({ where }),
-    ],
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-  );
+    // Read page and total from one snapshot so concurrent inserts/updates cannot
+    // make the response's pagination metadata disagree with its rows.
+    const [rows, total] = await prisma.$transaction(
+      [
+        prisma.serviceRequest.findMany({ where, include: requestInclude, orderBy, skip, take }),
+        prisma.serviceRequest.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
 
-  const result = {
-    items: rows.map(serializeRequest),
-    meta: pageMeta(total, query),
-  };
-  await cacheSet(cacheKey, result, 10);
-  return result;
+    return {
+      items: rows.map(serializeRequest),
+      meta: pageMeta(total, query),
+    };
+  });
 }
 
 // --- Detail with timeline -------------------------------------------------
@@ -301,8 +301,8 @@ export async function changeAssignee(args: {
 
 async function invalidateRequestCaches() {
   await Promise.all([
-    cacheDeletePrefix("srm:cache:requests:"),
-    cacheDeletePrefix("srm:cache:dashboard:"),
+    cacheInvalidateNamespace("requests"),
+    cacheInvalidateNamespace("dashboard"),
   ]);
 }
 

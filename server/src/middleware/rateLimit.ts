@@ -11,6 +11,12 @@ import { redisClient } from "../lib/redis";
  *
  * A Redis store shares counters across instances. The in-memory store remains
  * available for local development when REDIS_URL is not configured.
+ *
+ * `passOnStoreError` makes a Redis outage fail *open*: if the store cannot be
+ * reached (and with `disableOfflineQueue` the client rejects at once), the
+ * request is allowed through un-limited rather than 500ing. The global limiter
+ * wraps every route, so failing closed would turn a cache outage into a total
+ * API outage — the brief, bounded loss of rate limiting is the safer trade.
  */
 export function createRateLimiter(max: number, prefix: string) {
   const client = redisClient;
@@ -25,6 +31,7 @@ export function createRateLimiter(max: number, prefix: string) {
     max,
     standardHeaders: true,
     legacyHeaders: false,
+    passOnStoreError: true,
     ...(store ? { store } : {}),
     handler: (_req, _res, next) => {
       next(AppError.rateLimited());

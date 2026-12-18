@@ -2,7 +2,7 @@ import { prisma } from "../../lib/prisma";
 import type { RequestStatus } from "../../generated/prisma/client";
 import type { AuthUser } from "../../middleware/authenticate";
 import { scopeFor } from "../requests/requests.policy";
-import { cacheGet, cacheSet } from "../../lib/redis";
+import { cacheGetOrSet } from "../../lib/redis";
 
 const ALL_STATUSES: RequestStatus[] = [
   "OPEN",
@@ -23,12 +23,11 @@ const PENDING: RequestStatus[] = ["OPEN", "IN_PROGRESS", "ON_HOLD"];
  * their own requests.
  */
 export async function getSummary(user: AuthUser) {
-  const cacheKey = `srm:cache:dashboard:${user.id}:${user.role}`;
-  const cached = await cacheGet<Awaited<ReturnType<typeof getSummaryUncached>>>(cacheKey);
-  if (cached) return cached;
-  const summary = await getSummaryUncached(user);
-  await cacheSet(cacheKey, summary, 5);
-  return summary;
+  return cacheGetOrSet(
+    { ns: "dashboard", id: `${user.id}:${user.role}` },
+    5,
+    () => getSummaryUncached(user),
+  );
 }
 
 async function getSummaryUncached(user: AuthUser) {

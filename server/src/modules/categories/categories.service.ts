@@ -1,7 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { Prisma } from "../../generated/prisma/client";
 import { AppError } from "../../utils/AppError";
-import { cacheDelete, cacheGet, cacheSet, cacheDeletePrefix } from "../../lib/redis";
+import { cacheGetOrSet, cacheInvalidateNamespace } from "../../lib/redis";
 import type { CreateCategoryInput, UpdateCategoryInput } from "./categories.schemas";
 
 function serializeCategory(category: { id: string; name: string; description: string | null; isActive: boolean; createdAt: Date; updatedAt: Date }) {
@@ -9,16 +9,17 @@ function serializeCategory(category: { id: string; name: string; description: st
 }
 
 export async function listCategories(includeInactive = false) {
-  const cacheKey = `srm:cache:categories:${includeInactive ? "all" : "active"}`;
-  const cached = await cacheGet<ReturnType<typeof serializeCategory>[]>(cacheKey);
-  if (cached) return cached;
-  const rows = await prisma.requestCategory.findMany({
-    where: includeInactive ? {} : { isActive: true },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-  });
-  const result = rows.map(serializeCategory);
-  await cacheSet(cacheKey, result, 60);
-  return result;
+  return cacheGetOrSet(
+    { ns: "categories", id: includeInactive ? "all" : "active" },
+    60,
+    async () => {
+      const rows = await prisma.requestCategory.findMany({
+        where: includeInactive ? {} : { isActive: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      });
+      return rows.map(serializeCategory);
+    },
+  );
 }
 
 export async function createCategory(input: CreateCategoryInput, actorId: string) {
@@ -51,10 +52,10 @@ export async function updateCategory(id: string, input: UpdateCategoryInput) {
   }
 }
 
+// Request payloads embed category data, so a category change invalidates both.
 async function invalidateCategoryCache() {
   await Promise.all([
-    cacheDelete("srm:cache:categories:active"),
-    cacheDelete("srm:cache:categories:all"),
-    cacheDeletePrefix("srm:cache:requests:"),
+    cacheInvalidateNamespace("categories"),
+    cacheInvalidateNamespace("requests"),
   ]);
 }

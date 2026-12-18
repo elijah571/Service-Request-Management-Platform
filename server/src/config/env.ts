@@ -19,6 +19,10 @@ const EnvSchema = z.object({
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   REDIS_URL: z.string().url().optional(),
+  REDIS_READ_TIMEOUT_MS: z.coerce.number().int().positive().default(100),
+  REDIS_WRITE_TIMEOUT_MS: z.coerce.number().int().positive().default(250),
+  REDIS_CONNECT_WAIT_MS: z.coerce.number().int().positive().default(3000),
+  REDIS_ALERT_AFTER_RETRIES: z.coerce.number().int().positive().default(10),
 
   // The signing key for access tokens. A short secret is a real security hole,
   // so the app refuses to start without a strong one.
