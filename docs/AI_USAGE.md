@@ -41,7 +41,7 @@ development, for the author to review and complete.
 
 ## Phase 7 — Hardening & docs (generated, reviewed)
 - OpenAPI 3 document (Swagger UI at `/api/docs`), README, TESTING.md,
-  `render.yaml`, `vercel.json`.
+  `render.yaml`, `client/vercel.json`.
 
 ## Phase 8 — Frontend (generated, reviewed)
 - Vite + React 19 + TS SPA, Tailwind v4, React Router, TanStack Query.
