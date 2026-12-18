@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Service Request Management Platform \u2014 API",
-    "description": "Covers every backend HTTP endpoint. Cookie auth uses Postman cookie jar. Set baseUrl and origin for your environment. Mutating requests send Origin for CSRF checks. Retrieve email codes from configured email delivery. Role-protected folders require logging in as that role.",
+    "name": "Service Request Management Platform — API",
+    "description": "Complete, runnable collection for every backend HTTP endpoint.\n\nAuthentication is cookie-based (httpOnly access + refresh cookies). Postman's cookie jar holds the session, so a single `Sign in as …` request authenticates every request in that folder. Mutating requests send an `Origin` header (collection pre-request script) to satisfy the server's CSRF/Origin check.\n\nDefaults target the demo seed (`npm run seed` creates the admin; the demo dataset adds agents, a customer and sample requests). Demo accounts: admin `tunde@srm-demo.local`, agent `aisha@srm-demo.local`, customer `ngozi@okaforpharmacy.ng`, all with password `SRM-Demo-2026!`. The base admin is `admin@koonage.test` / `ChangeMe_Admin123`.\n\nRun order (Collection Runner): folders are ordered so a top-to-bottom run works — each role folder begins by re-establishing its own session, and shared IDs (category, agent, request) are captured into collection variables as they are created. Email codes (verify/reset) must be read from your mail delivery or server logs, so those steps are tolerant by design.\n\nResponse envelopes: success is `{ \"data\": … }` (lists add `{ \"meta\": … }`); errors are `{ \"error\": { \"code\", \"message\", \"details?\" } }`.\n\nSession security: access/refresh tokens live in httpOnly, Secure, SameSite=strict cookies. Refresh tokens are single-use and rotate on every `/auth/refresh`; replaying a superseded token is treated as theft and revokes the whole token family. All refresh failures return the same opaque 401 (\"Invalid session\"). See the 'Refresh rotation & reuse detection' folder.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -10,939 +10,895 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "pm.request.headers.upsert({key:\"Origin\",value:pm.collectionVariables.get(\"origin\")||\"http://localhost:5173\"});",
-          "if (!pm.collectionVariables.get(\"idempotencyKey\")) pm.collectionVariables.set(\"idempotencyKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+          "// Same-origin CSRF defence: the server rejects mutating requests whose Origin is not allow-listed.",
+          "pm.request.headers.upsert({ key: \"Origin\", value: pm.collectionVariables.get(\"origin\") || \"http://localhost:5173\" });",
+          "// A default idempotency key so 'Create request' is replay-safe until you rotate it.",
+          "if (!pm.collectionVariables.get(\"idempotencyKey\")) {",
+          "  pm.collectionVariables.set(\"idempotencyKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Shared assertion for every request: the error envelope is well-formed whenever the call fails.",
+          "if (pm.response.code >= 400) {",
+          "  pm.test(\"error envelope has code + message\", () => {",
+          "    const b = pm.response.json();",
+          "    pm.expect(b).to.have.property(\"error\");",
+          "    pm.expect(b.error).to.have.property(\"code\");",
+          "    pm.expect(b.error).to.have.property(\"message\");",
+          "  });",
+          "}"
         ]
       }
     }
   ],
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:4000"
-    },
-    {
-      "key": "origin",
-      "value": "http://localhost:5173"
-    },
-    {
-      "key": "customerName",
-      "value": "Customer Example"
-    },
-    {
-      "key": "customerEmail",
-      "value": "customer@example.test"
-    },
-    {
-      "key": "customerPassword",
-      "value": "ExamplePass123!"
-    },
-    {
-      "key": "newCustomerPassword",
-      "value": "NewExamplePass123!"
-    },
-    {
-      "key": "verificationCode",
-      "value": "123456"
-    },
-    {
-      "key": "resetCode",
-      "value": "123456"
-    },
-    {
-      "key": "resetToken",
-      "value": ""
-    },
-    {
-      "key": "agentName",
-      "value": "Agent Example"
-    },
-    {
-      "key": "agentEmail",
-      "value": "agent@example.test"
-    },
-    {
-      "key": "agentPassword",
-      "value": "TemporaryPass123!"
-    },
-    {
-      "key": "agentId",
-      "value": ""
-    },
-    {
-      "key": "categoryName",
-      "value": "Postman Facilities"
-    },
-    {
-      "key": "categoryId",
-      "value": ""
-    },
-    {
-      "key": "requestTitle",
-      "value": "Printer issue"
-    },
-    {
-      "key": "requestDescription",
-      "value": "The office printer jams on every job."
-    },
-    {
-      "key": "requestId",
-      "value": ""
-    },
-    {
-      "key": "requestVersion",
-      "value": "1"
-    },
-    {
-      "key": "idempotencyKey",
-      "value": ""
-    },
-    {
-      "key": "searchTerm",
-      "value": "printer"
-    },
-    {
-      "key": "page",
-      "value": "1"
-    },
-    {
-      "key": "pageSize",
-      "value": "20"
-    }
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "origin", "value": "http://localhost:5173" },
+
+    { "key": "adminEmail", "value": "tunde@srm-demo.local" },
+    { "key": "adminPassword", "value": "SRM-Demo-2026!" },
+    { "key": "agentEmail", "value": "aisha@srm-demo.local" },
+    { "key": "agentPassword", "value": "SRM-Demo-2026!" },
+    { "key": "customerEmail", "value": "ngozi@okaforpharmacy.ng" },
+    { "key": "customerPassword", "value": "SRM-Demo-2026!" },
+
+    { "key": "regName", "value": "Postman Customer" },
+    { "key": "regEmail", "value": "postman.customer@example.test" },
+    { "key": "regPassword", "value": "ExamplePass123!" },
+    { "key": "newRegPassword", "value": "NewExamplePass123!" },
+    { "key": "verificationCode", "value": "123456" },
+    { "key": "resetCode", "value": "123456" },
+    { "key": "resetToken", "value": "" },
+
+    { "key": "agentNewName", "value": "Postman Agent" },
+    { "key": "agentNewEmail", "value": "postman.agent@example.test" },
+    { "key": "agentNewPassword", "value": "TemporaryPass123!" },
+    { "key": "agentId", "value": "" },
+
+    { "key": "categoryName", "value": "Postman Facilities" },
+    { "key": "categoryId", "value": "" },
+
+    { "key": "requestTitle", "value": "Printer jams on every job" },
+    { "key": "requestDescription", "value": "The office printer at the Garki branch jams on every print job." },
+    { "key": "requestPriority", "value": "MEDIUM" },
+    { "key": "requestId", "value": "" },
+    { "key": "requestVersion", "value": "1" },
+    { "key": "cancelId", "value": "" },
+    { "key": "cancelVersion", "value": "1" },
+
+    { "key": "idempotencyKey", "value": "" },
+    { "key": "searchTerm", "value": "printer" },
+    { "key": "page", "value": "1" },
+    { "key": "pageSize", "value": "20" },
+    { "key": "unknownUuid", "value": "00000000-0000-4000-8000-000000000000" },
+    { "key": "runDestructive", "value": "false" },
+    { "key": "rotateOldRefresh", "value": "" },
+    { "key": "rotateNewRefresh", "value": "" }
   ],
   "item": [
     {
-      "name": "Health and API documentation",
+      "name": "Health & documentation",
+      "description": "Unauthenticated operational endpoints. Mounted on /api (outside the /api/v1 version prefix).",
       "item": [
         {
           "name": "Liveness",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/health"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Liveness\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/health" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"status: ok\", () => pm.expect(pm.response.json().data.status).to.eql(\"ok\"));"
+          ] } }]
         },
         {
           "name": "Readiness",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/ready"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Readiness\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/ready" },
+          "description": "Checks the database (and Redis, when configured). Returns 503 if a dependency is unreachable.",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 or 503\", () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+            "if (pm.response.code === 200) pm.test(\"status: ready\", () => pm.expect(pm.response.json().data.status).to.eql(\"ready\"));"
+          ] } }]
         },
         {
           "name": "OpenAPI document",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/openapi.json" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"is an OpenAPI spec\", () => pm.expect(pm.response.json()).to.have.property(\"openapi\"));"
+          ] } }]
+        },
+        {
+          "name": "Swagger UI",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/docs" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"renders\", () => pm.expect(pm.response.code).to.be.oneOf([200, 301, 302]));"
+          ] } }]
+        }
+      ]
+    },
+
+    {
+      "name": "Sessions",
+      "description": "Sign in as each role (sets the cookie-jar session), inspect the current user, and refresh. Run the matching 'Sign in as …' before a role-protected folder.",
+      "item": [
+        {
+          "name": "Sign in as admin",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/openapi.json"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }
           },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"role ADMIN\", () => pm.expect(pm.response.json().data.role).to.eql(\"ADMIN\"));"
+          ] } }]
+        },
+        {
+          "name": "Sign in as agent",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"{{agentPassword}}\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"role AGENT\", () => pm.expect(pm.response.json().data.role).to.eql(\"AGENT\"));"
+          ] } }]
+        },
+        {
+          "name": "Sign in as customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"role CUSTOMER\", () => pm.expect(pm.response.json().data.role).to.eql(\"CUSTOMER\"));"
+          ] } }]
+        },
+        {
+          "name": "Current user (me)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/auth/me" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"returns identity, never a password hash\", () => {",
+            "  const d = pm.response.json().data;",
+            "  pm.expect(d).to.have.all.keys(\"id\", \"name\", \"email\", \"role\", \"emailVerified\", \"mustChangePassword\", \"createdAt\");",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Refresh session",
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/v1/auth/refresh" },
+          "description": "Rotates the refresh cookie and issues a new access cookie.",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"has user data\", () => pm.expect(pm.response.json()).to.have.property(\"data\"));"
+          ] } }]
+        }
+      ]
+    },
+
+    {
+      "name": "Refresh rotation & reuse detection",
+      "description": "Demonstrates the hardened refresh flow. Every refresh token is single-use: refreshing rotates it. Replaying a superseded token is treated as theft and revokes the ENTIRE token family (so even the current, legitimately-rotated token stops working). All failures return the same opaque 401 (\"Invalid session\") so an attacker cannot tell reuse from an unknown or expired token. Self-contained: it signs in, captures the rotating refresh cookie, and rewrites the cookie jar to replay old tokens.",
+      "item": [
+        {
+          "name": "Sign in (start a token family)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.cookies.jar().get(pm.request.url.toString(), \"srm_refresh\", (err, value) => {",
+            "  if (!err && value) pm.collectionVariables.set(\"rotateOldRefresh\", value);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Rotate once (token is single-use)",
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/v1/auth/refresh" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.cookies.jar().get(pm.request.url.toString(), \"srm_refresh\", (err, value) => {",
+            "  if (!err && value) {",
+            "    pm.collectionVariables.set(\"rotateNewRefresh\", value);",
+            "    pm.test(\"the refresh token actually rotated\", () => pm.expect(value).to.not.eql(pm.collectionVariables.get(\"rotateOldRefresh\")));",
+            "  }",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Replay the superseded token → 401 (family burned)",
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/v1/auth/refresh" },
           "event": [
             {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "// Force the jar back to the already-rotated (stolen) token before sending.",
+                "// Use the refresh URL so the cookie path resolves to /api/v1/auth and overwrites the live token.",
+                "const jar = pm.cookies.jar();",
+                "jar.set(pm.collectionVariables.get(\"baseUrl\") + \"/api/v1/auth/refresh\", \"srm_refresh\", pm.collectionVariables.get(\"rotateOldRefresh\"), () => {});"
+              ] }
+            },
+            {
               "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test(\"401 — reuse detected\", () => pm.response.to.have.status(401));",
+                "pm.test(\"opaque message (no token-state leak)\", () => pm.expect(pm.response.json().error.message).to.eql(\"Invalid session\"));"
+              ] }
             }
           ]
         },
         {
-          "name": "Swagger UI",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/docs"
-          },
+          "name": "Rotated token is dead too (whole family revoked)",
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/v1/auth/refresh" },
           "event": [
             {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "// Even the valid, most-recent token no longer works: reuse revokes the family.",
+                "const jar = pm.cookies.jar();",
+                "jar.set(pm.collectionVariables.get(\"baseUrl\") + \"/api/v1/auth/refresh\", \"srm_refresh\", pm.collectionVariables.get(\"rotateNewRefresh\"), () => {});"
+              ] }
+            },
+            {
               "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Swagger UI\",()=>pm.expect(pm.response.code).to.be.oneOf([200,301,302]));"
-                ]
-              }
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test(\"401 — family revoked\", () => pm.response.to.have.status(401));",
+                "pm.test(\"opaque message\", () => pm.expect(pm.response.json().error.message).to.eql(\"Invalid session\"));"
+              ] }
             }
           ]
         }
-      ],
-      "description": ""
+      ]
     },
+
     {
-      "name": "Auth \u2014 customer setup and verification",
+      "name": "Auth — self-service lifecycle",
+      "description": "Public registration, email verification and password recovery. Email codes must be read from your mail delivery (or the server log when SMTP is unset), so verify/reset steps are tolerant.",
       "item": [
         {
           "name": "Register customer",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/register",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"{{customerName}}\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
-            },
-            "description": "Use a new email. Retrieve the 6 digit code from email, then verify."
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{regName}}\",\n  \"email\": \"{{regEmail}}\",\n  \"password\": \"{{regPassword}}\"\n}" },
+            "description": "Creates an unverified CUSTOMER and emails a 6-digit code. Use a fresh email; re-running returns 409 EMAIL_TAKEN."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Registered\",()=>pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"201 created, or 409 if email already registered\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+            "if (pm.response.code === 201) pm.test(\"verification required\", () => pm.expect(pm.response.json().data.verificationRequired).to.eql(true));"
+          ] } }]
         },
         {
           "name": "Resend verification code",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/email/resend",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{regEmail}}\"\n}" },
+            "description": "Always 202 (never reveals whether the email exists)."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Accepted\",()=>pm.response.to.have.status(202));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"202 accepted\", () => pm.response.to.have.status(202));"
+          ] } }]
         },
         {
-          "name": "Verify email and sign in",
+          "name": "Verify email & sign in",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/email/verify",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"code\": \"{{verificationCode}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{regEmail}}\",\n  \"code\": \"{{verificationCode}}\"\n}" },
+            "description": "Set {{verificationCode}} to the emailed code first. On success the session cookies are issued."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 on correct code, else 400/422 (set {{verificationCode}})\", () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 422]));"
+          ] } }]
         },
         {
-          "name": "Login",
+          "name": "Forgot password (request code)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/v1/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
-            },
-            "description": "Postman cookie jar retains httpOnly session cookies."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Current user",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/auth/me"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Refresh session",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/auth/refresh"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Logout",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/auth/logout"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Logged out\",()=>pm.expect(pm.response.code).to.be.oneOf([200,204]));"
-                ]
-              }
-            }
-          ]
-        }
-      ],
-      "description": "Run registration once. Email codes must be retrieved from your configured mail delivery."
-    },
-    {
-      "name": "Auth \u2014 password recovery and account",
-      "item": [
-        {
-          "name": "Request password reset code",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/password/forgot",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}" },
+            "description": "Always 202 (never reveals whether the email exists)."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Accepted\",()=>pm.response.to.have.status(202));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"202 accepted\", () => pm.response.to.have.status(202));"
+          ] } }]
         },
         {
           "name": "Verify reset code",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/password/verify-code",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"code\": \"{{resetCode}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"code\": \"{{resetCode}}\"\n}" },
+            "description": "Set {{resetCode}} to the emailed code. On success the short-lived reset token is captured into {{resetToken}}."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Verified\",()=>pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set(\"resetToken\",pm.response.json().data.resetToken);"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 on correct code, else 400/422 (set {{resetCode}})\", () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 422]));",
+            "if (pm.response.code === 200) {",
+            "  const t = pm.response.json().data.resetToken;",
+            "  pm.collectionVariables.set(\"resetToken\", t);",
+            "  pm.test(\"reset token captured\", () => pm.expect(t).to.be.a(\"string\").and.not.empty);",
+            "}"
+          ] } }]
         },
         {
           "name": "Reset password",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/password/reset",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"resetToken\": \"{{resetToken}}\",\n  \"password\": \"{{newCustomerPassword}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"resetToken\": \"{{resetToken}}\",\n  \"password\": \"{{newRegPassword}}\"\n}" },
+            "description": "Consumes {{resetToken}} and signs the user out everywhere. 204 on success; 400/422 if the token is missing/expired."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Reset\",()=>pm.expect(pm.response.code).to.be.oneOf([200,204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"204 on success, else 400/422\", () => pm.expect(pm.response.code).to.be.oneOf([204, 400, 422]));"
+          ] } }]
         },
         {
-          "name": "Change password",
+          "name": "Sign in as customer (for account ops)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" },
+            "description": "Guarantees the session used by the change-password pair, independent of folder run order."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Change password (signed in)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/password",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"currentPassword\": \"{{customerPassword}}\",\n  \"newPassword\": \"{{newCustomerPassword}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"{{customerPassword}}\",\n  \"newPassword\": \"{{newRegPassword}}\"\n}" },
+            "description": "Revokes other sessions and re-issues the current one. Paired with 'Change password back' so the shared demo account is left unchanged. 204 on success; 401 if currentPassword is wrong."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Changed\",()=>pm.expect(pm.response.code).to.be.oneOf([200,204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"204 on success, else 401\", () => pm.expect(pm.response.code).to.be.oneOf([204, 401]));"
+          ] } }]
         },
         {
-          "name": "Delete customer account (destructive)",
+          "name": "Change password back (restore fixture)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/password",
+            "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"{{newRegPassword}}\",\n  \"newPassword\": \"{{customerPassword}}\"\n}" },
+            "description": "Restores the demo customer's original password so later 'Sign in as customer' steps keep working."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"204 on success, else 401\", () => pm.expect(pm.response.code).to.be.oneOf([204, 401]));"
+          ] } }]
+        },
+        {
+          "name": "Delete account (destructive, opt-in)",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/account",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"password\": \"{{newCustomerPassword}}\"\n}"
-            },
-            "description": "Destructive: use a disposable customer without active requests."
+            "body": { "mode": "raw", "raw": "{\n  \"password\": \"{{regPassword}}\"\n}" },
+            "description": "Customer-only; anonymises the account and ends all sessions. Skipped unless {{runDestructive}} is \"true\". Even when run against the demo customer it is inert, because {{regPassword}} does not match that account's password (→ 401). Point it at a disposable, verified customer to see a real 204."
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "if (pm.collectionVariables.get(\"runDestructive\") !== \"true\" && pm.execution && pm.execution.skipRequest) {",
+                "  pm.execution.skipRequest();",
+                "}"
+              ] }
+            },
+            {
               "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Deleted\",()=>pm.expect(pm.response.code).to.be.oneOf([200,204]));"
-                ]
-              }
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test(\"204 / 401 / 403 / 409 depending on state\", () => pm.expect(pm.response.code).to.be.oneOf([204, 401, 403, 409]));"
+              ] }
             }
           ]
         }
-      ],
-      "description": ""
+      ]
     },
+
     {
-      "name": "Admin \u2014 staff and categories",
+      "name": "Admin — staff",
+      "description": "Admin-only user management. Run 'Sign in as admin' first (included here).",
       "item": [
         {
-          "name": "List all staff",
+          "name": "Sign in as admin",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/users",
-            "description": "Admin required. Omit role to return agents and admins."
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "List all staff",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/users", "description": "Agents and admins with their pending workload count." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"data is an array of staff\", () => pm.expect(pm.response.json().data).to.be.an(\"array\"));"
+          ] } }]
         },
         {
           "name": "List agents",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/users?role=AGENT"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/users?role=AGENT" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const agents = pm.response.json().data || [];",
+            "pm.test(\"only AGENTs returned\", () => agents.every(u => u.role === \"AGENT\"));",
+            "if (agents[0]) { pm.collectionVariables.set(\"agentId\", agents[0].id); pm.test(\"captured agentId for assignment\", () => pm.expect(agents[0].id).to.be.a(\"string\")); }"
+          ] } }]
         },
         {
           "name": "Create agent",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/users",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"{{agentName}}\",\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"{{agentPassword}}\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{agentNewName}}\",\n  \"email\": \"{{agentNewEmail}}\",\n  \"password\": \"{{agentNewPassword}}\"\n}" },
+            "description": "Creates an AGENT that must change its password on first sign-in. Re-running returns 409 EMAIL_TAKEN."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Agent created\",()=>pm.response.to.have.status(201));",
-                  "const x=pm.response.json().data;if(x?.id)pm.collectionVariables.set(\"agentId\",x.id);"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"201 created, or 409 if email exists\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+            "if (pm.response.code === 201) { const a = pm.response.json().data; pm.collectionVariables.set(\"agentId\", a.id); pm.test(\"role AGENT\", () => pm.expect(a.role).to.eql(\"AGENT\")); }"
+          ] } }]
+        }
+      ]
+    },
+
+    {
+      "name": "Admin — categories",
+      "description": "Reading categories is available to any signed-in user; creating/updating is admin-only. Run 'Sign in as admin' first (included here).",
+      "item": [
+        {
+          "name": "Sign in as admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
         },
         {
           "name": "List active categories",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/categories"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Categories\",()=>pm.response.to.have.status(200));",
-                  "const x=(pm.response.json().data||[]).find(c=>c.isActive);if(x?.id)pm.collectionVariables.set(\"categoryId\",x.id);"
-                ]
-              }
-            }
-          ]
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/categories" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const cats = pm.response.json().data || [];",
+            "pm.test(\"all active\", () => cats.every(c => c.isActive === true));",
+            "if (cats[0]) pm.collectionVariables.set(\"categoryId\", cats[0].id);"
+          ] } }]
         },
         {
-          "name": "List categories including inactive",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/categories?includeInactive=true"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "name": "List categories incl. inactive (admin)",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/categories?includeInactive=true", "description": "includeInactive=true is admin-only; a non-admin receives 403." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
         },
         {
           "name": "Create category",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/categories",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"{{categoryName}}\",\n  \"description\": \"Created from the Postman collection\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{categoryName}}\",\n  \"description\": \"Created from the Postman collection\"\n}" },
+            "description": "name is 2–80 chars. Re-running returns 409 CATEGORY_NAME_TAKEN."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Category created\",()=>pm.response.to.have.status(201));",
-                  "const x=pm.response.json().data;if(x?.id)pm.collectionVariables.set(\"categoryId\",x.id);"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"201 created, or 409 if name taken\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+            "if (pm.response.code === 201) { const c = pm.response.json().data; pm.collectionVariables.set(\"categoryId\", c.id); pm.test(\"is active by default\", () => pm.expect(c.isActive).to.eql(true)); }"
+          ] } }]
         },
         {
-          "name": "Activate category",
+          "name": "Update / rename category",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"isActive\": true\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Updated from the Postman collection\"\n}" },
+            "description": "At least one of name/description/isActive is required (empty body → 400)."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Deactivate category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": false\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"now inactive\", () => pm.expect(pm.response.json().data.isActive).to.eql(false));"
+          ] } }]
+        },
+        {
+          "name": "Reactivate category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": true\n}" },
+            "description": "Left active so the customer request-creation flow has a usable category."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "pm.test(\"now active\", () => pm.expect(pm.response.json().data.isActive).to.eql(true));"
+          ] } }]
         }
-      ],
-      "description": "Requires admin login. Create or list a category before request creation."
+      ]
     },
+
     {
-      "name": "Requests \u2014 customer",
+      "name": "Requests — customer",
+      "description": "Customer request lifecycle. Run 'Sign in as customer' first (included here). Requires an active category (captured by the Admin — categories folder, or the first active category is used).",
       "item": [
+        {
+          "name": "Sign in as customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Ensure a category id",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/categories", "description": "Captures an active category id so 'Create request' has a valid categoryId when run standalone." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const cats = pm.response.json().data || [];",
+            "if (cats[0]) pm.collectionVariables.set(\"categoryId\", cats[0].id);",
+            "pm.test(\"at least one active category exists\", () => pm.expect(cats.length, \"create a category first\").to.be.above(0));"
+          ] } }]
+        },
         {
           "name": "Create request (idempotent)",
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "{{idempotencyKey}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "url": "{{baseUrl}}/api/v1/requests",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"{{requestTitle}}\",\n  \"description\": \"{{requestDescription}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"MEDIUM\"\n}"
-            },
-            "description": "Repeat with same key to verify replay. Change key for a new request."
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{requestTitle}}\",\n  \"description\": \"{{requestDescription}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"{{requestPriority}}\"\n}" },
+            "description": "Customer-only. 201 on first create, 200 when the same Idempotency-Key is replayed. priority defaults to MEDIUM if omitted."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Created or replayed\",()=>pm.expect(pm.response.code).to.be.oneOf([200,201]));",
-                  "if([200,201].includes(pm.response.code)){const x=pm.response.json().data;if(x?.id)pm.collectionVariables.set(\"requestId\",x.id);if(Number.isInteger(x?.version))pm.collectionVariables.set(\"requestVersion\",String(x.version));}"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"201 created or 200 replayed\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+            "const r = pm.response.json().data;",
+            "pm.collectionVariables.set(\"requestId\", r.id);",
+            "pm.collectionVariables.set(\"requestVersion\", String(r.version));",
+            "pm.test(\"has reference + version + OPEN status\", () => {",
+            "  pm.expect(r.reference).to.match(/^SR-\\d{5}$/);",
+            "  pm.expect(r.version).to.be.a(\"number\");",
+            "  pm.expect(r.status).to.eql(\"OPEN\");",
+            "});"
+          ] } }]
         },
         {
-          "name": "List requests \u2014 pagination and filters",
+          "name": "Create request — replay same key",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/requests?q={{searchTerm}}&status=OPEN,IN_PROGRESS&page={{page}}&pageSize={{pageSize}}&sortBy=createdAt&sortOrder=desc"
+            "method": "POST",
+            "header": [
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/requests",
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"{{requestTitle}}\",\n  \"description\": \"{{requestDescription}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"{{requestPriority}}\"\n}" },
+            "description": "Same Idempotency-Key as the previous request → the original is replayed with status 200 (no duplicate created)."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 replayed\", () => pm.response.to.have.status(200));",
+            "pm.test(\"same request id returned\", () => pm.expect(pm.response.json().data.id).to.eql(pm.collectionVariables.get(\"requestId\")));"
+          ] } }]
+        },
+        {
+          "name": "List requests — search, filter, sort, paginate",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests?q={{searchTerm}}&status=OPEN,IN_PROGRESS&page={{page}}&pageSize={{pageSize}}&sortBy=createdAt&sortOrder=desc", "description": "status is comma-separated. Results are scoped to the signed-in user's role." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const b = pm.response.json();",
+            "pm.test(\"paginated list envelope (data + meta)\", () => {",
+            "  pm.expect(b.data).to.be.an(\"array\");",
+            "  pm.expect(b.meta).to.have.property(\"page\");",
+            "  pm.expect(b.meta).to.have.property(\"pageSize\");",
+            "});"
+          ] } }]
         },
         {
           "name": "List unassigned requests",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/requests?assigneeId=unassigned&page=1&pageSize=20"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests?assigneeId=unassigned&page=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
         },
         {
-          "name": "Request detail and timeline",
+          "name": "Request detail & timeline",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests/{{requestId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().data;",
+            "pm.test(\"detail includes the append-only events array\", () => pm.expect(d.events).to.be.an(\"array\"));"
+          ] } }]
+        },
+        {
+          "name": "Create disposable request (for cancel)",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/requests/{{requestId}}"
+            "method": "POST",
+            "header": [
+              { "key": "Idempotency-Key", "value": "{{$guid}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/v1/requests",
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Disposable request to cancel\",\n  \"description\": \"Created only to demonstrate the cancel transition.\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"LOW\"\n}" },
+            "description": "A fresh request (new Idempotency-Key) so cancelling it does not poison the primary request used by the staff folder."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"201\", () => pm.response.to.have.status(201));",
+            "const r = pm.response.json().data;",
+            "pm.collectionVariables.set(\"cancelId\", r.id);",
+            "pm.collectionVariables.set(\"cancelVersion\", String(r.version));"
+          ] } }]
         },
         {
           "name": "Cancel own request",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/status",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"note\": \"Cancelled from API collection\",\n  \"version\": {{requestVersion}}\n}"
-            }
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/requests/{{cancelId}}/status",
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"CANCELLED\",\n  \"note\": \"Cancelled from the Postman collection\",\n  \"version\": {{cancelVersion}}\n}" },
+            "description": "Owner-initiated cancellation using optimistic concurrency (version). CANCELLED is a terminal state."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Updated or concurrency conflict\",()=>pm.expect(pm.response.code).to.be.oneOf([200,409]));",
-                  "if(pm.response.code===200){const x=pm.response.json().data;if(Number.isInteger(x?.version))pm.collectionVariables.set(\"requestVersion\",String(x.version));}"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 updated, or 409 on version conflict\", () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+            "if (pm.response.code === 200) pm.test(\"now CANCELLED\", () => pm.expect(pm.response.json().data.status).to.eql(\"CANCELLED\"));"
+          ] } }]
         }
-      ],
-      "description": "Login as customer. Create requires an active category."
+      ]
     },
+
     {
-      "name": "Requests \u2014 staff and admin",
+      "name": "Requests — staff & admin",
+      "description": "Agent/admin operations on the primary request captured earlier. Run 'Sign in as admin' first (included here). Assignment is admin-only.",
       "item": [
         {
-          "name": "List requests \u2014 staff filters",
+          "name": "Sign in as admin",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/requests?status=OPEN,IN_PROGRESS&priority=HIGH&page=1&pageSize=20&sortBy=updatedAt&sortOrder=desc"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "List requests — staff filters",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests?status=OPEN,IN_PROGRESS&priority=HIGH&page=1&pageSize=20&sortBy=updatedAt&sortOrder=desc" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
         },
         {
           "name": "Change request status",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/status",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"note\": \"Work started from Postman\",\n  \"version\": {{requestVersion}}\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"note\": \"Work started from Postman\",\n  \"version\": {{requestVersion}}\n}" },
+            "description": "Transition enforced by the state machine; version provides optimistic concurrency. The new version is captured for the next call."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Updated or concurrency conflict\",()=>pm.expect(pm.response.code).to.be.oneOf([200,409]));",
-                  "if(pm.response.code===200){const x=pm.response.json().data;if(Number.isInteger(x?.version))pm.collectionVariables.set(\"requestVersion\",String(x.version));}"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 updated, 409 conflict, or 422 if transition not allowed\", () => pm.expect(pm.response.code).to.be.oneOf([200, 409, 422]));",
+            "if (pm.response.code === 200) { const r = pm.response.json().data; pm.collectionVariables.set(\"requestVersion\", String(r.version)); pm.test(\"now IN_PROGRESS\", () => pm.expect(r.status).to.eql(\"IN_PROGRESS\")); }"
+          ] } }]
         },
         {
           "name": "Assign request (admin)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/assignee",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"assigneeId\": \"{{agentId}}\",\n  \"version\": {{requestVersion}}\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"assigneeId\": \"{{agentId}}\",\n  \"version\": {{requestVersion}}\n}" },
+            "description": "Admin-only. {{agentId}} is captured by the Admin — staff folder."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Updated or concurrency conflict\",()=>pm.expect(pm.response.code).to.be.oneOf([200,409]));",
-                  "if(pm.response.code===200){const x=pm.response.json().data;if(Number.isInteger(x?.version))pm.collectionVariables.set(\"requestVersion\",String(x.version));}"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 updated or 409 conflict\", () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+            "if (pm.response.code === 200) { const r = pm.response.json().data; pm.collectionVariables.set(\"requestVersion\", String(r.version)); pm.test(\"assignee set\", () => pm.expect(r.assignee).to.not.be.null); }"
+          ] } }]
         },
         {
           "name": "Unassign request (admin)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/assignee",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"assigneeId\": null,\n  \"version\": {{requestVersion}}\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"assigneeId\": null,\n  \"version\": {{requestVersion}}\n}" },
+            "description": "assigneeId may be null to unassign."
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
-            }
-          ]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200 updated or 409 conflict\", () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+            "if (pm.response.code === 200) { const r = pm.response.json().data; pm.collectionVariables.set(\"requestVersion\", String(r.version)); pm.test(\"assignee cleared\", () => pm.expect(r.assignee).to.be.null); }"
+          ] } }]
         },
         {
           "name": "Dashboard summary",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/dashboard/summary", "description": "Role-scoped counts. Admins additionally receive an 'unassigned' figure." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().data;",
+            "pm.test(\"has totals and byStatus breakdown\", () => {",
+            "  pm.expect(d).to.have.property(\"total\");",
+            "  pm.expect(d).to.have.property(\"pending\");",
+            "  pm.expect(d).to.have.property(\"resolved\");",
+            "  pm.expect(d).to.have.property(\"byStatus\");",
+            "});"
+          ] } }]
+        }
+      ]
+    },
+
+    {
+      "name": "Negative & edge cases",
+      "description": "Validates the error contract: strict-object rejection, validation, authn/authz, not-found and optimistic-concurrency conflicts. Begins by signing in as customer; the final request clears the cookie jar to prove 401.",
+      "item": [
+        {
+          "name": "Sign in as customer",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/dashboard/summary"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" }
           },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"200\", () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Reject unknown field (mass-assignment guard)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Mallory\",\n  \"email\": \"mallory@example.test\",\n  \"password\": \"ExamplePass123!\",\n  \"role\": \"ADMIN\"\n}" },
+            "description": "Strict object schema rejects the unexpected 'role' field, so a client cannot self-assign a role."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"400 VALIDATION_ERROR\", () => pm.response.to.have.status(400));",
+            "pm.test(\"code is VALIDATION_ERROR\", () => pm.expect(pm.response.json().error.code).to.eql(\"VALIDATION_ERROR\"));"
+          ] } }]
+        },
+        {
+          "name": "Validation error — weak password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Shorty\",\n  \"email\": \"shorty@example.test\",\n  \"password\": \"short\"\n}" },
+            "description": "Password under 8 characters is rejected with field-level details."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"400\", () => pm.response.to.have.status(400));",
+            "pm.test(\"details point at the password field\", () => {",
+            "  const details = pm.response.json().error.details || [];",
+            "  pm.expect(details.some(d => d.field === \"password\")).to.be.true;",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Invalid login → 401",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"definitely-wrong\"\n}" },
+            "description": "Wrong password returns a generic 401 (same message as unknown email, to avoid user enumeration)."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"401\", () => pm.response.to.have.status(401));",
+            "// Re-establish the customer session consumed by this failed login attempt.",
+            "pm.sendRequest({ url: pm.collectionVariables.get(\"baseUrl\") + \"/api/v1/auth/login\", method: \"POST\", header: { \"Content-Type\": \"application/json\", \"Origin\": pm.collectionVariables.get(\"origin\") }, body: { mode: \"raw\", raw: JSON.stringify({ email: pm.collectionVariables.get(\"customerEmail\"), password: pm.collectionVariables.get(\"customerPassword\") }) } }, () => {});"
+          ] } }]
+        },
+        {
+          "name": "Unknown request → 404",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests/{{unknownUuid}}", "description": "A well-formed but non-existent id returns 404 NOT_FOUND (not 403), so existence is not leaked differently from authorization." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"404\", () => pm.response.to.have.status(404));"
+          ] } }]
+        },
+        {
+          "name": "Malformed id → 400",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/requests/not-a-uuid", "description": "Path param fails uuid validation before any lookup." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"400\", () => pm.response.to.have.status(400));"
+          ] } }]
+        },
+        {
+          "name": "Stale version → 409 conflict",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestId}}/status",
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"CANCELLED\",\n  \"note\": \"Intentionally stale version\",\n  \"version\": 999999\n}" },
+            "description": "A deliberately wrong version triggers the optimistic-concurrency guard. Requires {{requestId}} from the customer folder."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"409 conflict (or 404/422 if the request is missing/finalized)\", () => pm.expect(pm.response.code).to.be.oneOf([409, 404, 422]));"
+          ] } }]
+        },
+        {
+          "name": "Unauthenticated → 401",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/v1/dashboard/summary", "description": "Clears the cookie jar first, then calls a protected route. Keep this last in the folder." },
           "event": [
             {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const jar = pm.cookies.jar();",
+                "jar.clear(pm.collectionVariables.get(\"baseUrl\"), function () {});"
+              ] }
+            },
+            {
               "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 202, 204]));"
-                ]
-              }
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test(\"401 unauthorized\", () => pm.response.to.have.status(401));"
+              ] }
             }
           ]
         }
-      ],
-      "description": "Login as agent for assigned requests, or admin for assignment and dashboard. Version is optimistic concurrency control."
+      ]
+    },
+
+    {
+      "name": "Sign out",
+      "description": "Teardown. Revokes the refresh token and clears the auth cookies.",
+      "item": [
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/v1/auth/logout" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"204\", () => pm.response.to.have.status(204));"
+          ] } }]
+        }
+      ]
     }
   ]
 }

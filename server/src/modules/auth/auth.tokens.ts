@@ -1,34 +1,56 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma";
 import { env } from "../../config/env";
 import { AppError } from "../../utils/AppError";
+import { logger } from "../../lib/logger";
 
-const refreshTtlMs = env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const refreshTtlMs = env.REFRESH_TOKEN_TTL_DAYS * DAY_MS;
+const absoluteTtlMs = env.REFRESH_TOKEN_ABSOLUTE_TTL_DAYS * DAY_MS;
 
 // Thrown when the atomic rotation gate loses a race (the token was used by a
 // concurrent request). Handled as reuse detection.
 class TokenRaceError extends Error {}
 
-// Only the SHA-256 hash is ever stored, like a password. The raw token lives
-// only in the httpOnly cookie.
+/**
+ * Every refresh failure returns the SAME opaque 401. Distinct messages (reuse vs
+ * expired vs unknown) would let an attacker probe the state of a stolen token, so
+ * the real reason is logged server-side only.
+ */
+function invalidSession(reason: string, context: Record<string, unknown> = {}): AppError {
+  logger.warn({ reason, ...context }, "Refresh rejected");
+  return AppError.unauthorized("Invalid session");
+}
+
+// Only a keyed HMAC of the token is ever stored — never the token itself. Keying
+// with the server secret means a database-only leak yields hashes that cannot be
+// checked (or reversed) without the secret, unlike a plain digest.
 function hashToken(raw: string): string {
-  return createHash("sha256").update(raw).digest("hex");
+  return createHmac("sha256", env.JWT_SECRET).update(`refresh:${raw}`).digest("hex");
 }
 
 function generateRawToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+// The per-token expiry never outlives the family's hard ceiling.
+function tokenExpiry(now: number, familyExpiresAt: Date): Date {
+  return new Date(Math.min(now + refreshTtlMs, familyExpiresAt.getTime()));
+}
+
 // Starts a brand new token family (one per sign-in) and returns the raw token.
 export async function createSession(userId: string): Promise<string> {
   await pruneExpired(userId);
   const raw = generateRawToken();
+  const now = Date.now();
+  const familyExpiresAt = new Date(now + absoluteTtlMs);
   await prisma.refreshToken.create({
     data: {
       userId,
       familyId: randomUUID(),
       tokenHash: hashToken(raw),
-      expiresAt: new Date(Date.now() + refreshTtlMs),
+      expiresAt: tokenExpiry(now, familyExpiresAt),
+      familyExpiresAt,
     },
   });
   return raw;
@@ -53,23 +75,31 @@ export async function rotateSession(
     where: { tokenHash: hashToken(rawToken) },
     include: { user: { select: { deletedAt: true } } },
   });
-  if (!existing) throw AppError.unauthorized("Invalid refresh token");
+  if (!existing) throw invalidSession("unknown token");
   if (existing.user.deletedAt) {
     await revokeFamily(existing.familyId);
-    throw AppError.unauthorized("Account is unavailable");
+    throw invalidSession("account unavailable", { userId: existing.userId });
   }
 
   const now = Date.now();
   if (existing.revokedAt) {
+    // A revoked token presented again means the real token was already rotated:
+    // treat as theft and burn the entire family.
     await revokeFamily(existing.familyId);
-    throw AppError.unauthorized("Refresh token reuse detected");
+    throw invalidSession("reuse detected", { familyId: existing.familyId });
+  }
+  // Hard family ceiling: once reached, no rotation can extend the session.
+  if (!existing.familyExpiresAt || existing.familyExpiresAt.getTime() <= now) {
+    await revokeFamily(existing.familyId);
+    throw invalidSession("family lifetime reached", { familyId: existing.familyId });
   }
   if (existing.expiresAt.getTime() <= now) {
-    throw AppError.unauthorized("Refresh token expired");
+    throw invalidSession("token expired", { familyId: existing.familyId });
   }
 
   const raw = generateRawToken();
   const newHash = hashToken(raw);
+  const familyExpiresAt = existing.familyExpiresAt;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -85,7 +115,9 @@ export async function rotateSession(
           userId: existing.userId,
           familyId: existing.familyId,
           tokenHash: newHash,
-          expiresAt: new Date(now + refreshTtlMs),
+          // Carry the family ceiling forward unchanged; cap the per-token expiry to it.
+          expiresAt: tokenExpiry(now, familyExpiresAt),
+          familyExpiresAt,
         },
       });
       await tx.refreshToken.update({
@@ -96,7 +128,7 @@ export async function rotateSession(
   } catch (err) {
     if (err instanceof TokenRaceError) {
       await revokeFamily(existing.familyId);
-      throw AppError.unauthorized("Refresh token reuse detected");
+      throw invalidSession("concurrent reuse", { familyId: existing.familyId });
     }
     throw err;
   }

@@ -28,7 +28,11 @@ const EnvSchema = z.object({
   // so the app refuses to start without a strong one.
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   ACCESS_TOKEN_TTL: z.string().default("15m"),
+  // Sliding lifetime: how long a single refresh token is valid before it must be
+  // rotated. REFRESH_TOKEN_ABSOLUTE_TTL_DAYS is the hard ceiling for the whole
+  // token family (sign-in to forced re-login), regardless of how often it rotates.
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  REFRESH_TOKEN_ABSOLUTE_TTL_DAYS: z.coerce.number().int().positive().default(30),
 
   // bcrypt cost factor. 12 in production; tests lower it for speed.
   BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
@@ -62,6 +66,13 @@ const EnvSchema = z.object({
   CODE_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
 }).superRefine((value, context) => {
+  if (value.REFRESH_TOKEN_ABSOLUTE_TTL_DAYS < value.REFRESH_TOKEN_TTL_DAYS) {
+    context.addIssue({
+      code: "custom",
+      path: ["REFRESH_TOKEN_ABSOLUTE_TTL_DAYS"],
+      message: "Absolute refresh lifetime must be >= REFRESH_TOKEN_TTL_DAYS",
+    });
+  }
   if (value.NODE_ENV === "production" && !value.REDIS_URL) {
     context.addIssue({ code: "custom", path: ["REDIS_URL"], message: "REDIS_URL is required in production for shared cache and rate limits" });
   }
