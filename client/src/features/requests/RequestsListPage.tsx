@@ -171,7 +171,7 @@ function StaffControls({ filters, update, search, setSearch, isAdmin, staff }: {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or description"
-        className="h-[34px] w-56 rounded-md border border-line bg-surface px-3 text-[13px]" />
+        className="h-[34px] w-full min-w-0 rounded-md border border-line bg-surface px-3 text-[13px] sm:w-56" />
       <FilterChip label="Status" summary={filters.status?.length ? String(filters.status.length) : "Any"} multi
         selected={filters.status ?? []} onChange={(v) => update({ status: v as RequestStatus[] })}
         options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_META[s].label }))} />

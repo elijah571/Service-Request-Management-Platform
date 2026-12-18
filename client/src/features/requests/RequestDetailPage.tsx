@@ -105,7 +105,7 @@ export function RequestDetailPage() {
   return (
     <>
       <PageHeader back={backFor(role)} />
-      <PageBody className="max-w-5xl">
+      <PageBody className="mx-auto w-full max-w-5xl">
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-4 md:col-span-2">
             <div>

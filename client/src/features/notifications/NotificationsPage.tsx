@@ -64,7 +64,7 @@ export function NotificationsPage() {
             description="Updates about your requests — assignments, status changes and notes — will show up here."
           />
         ) : (
-          <div className="max-w-[760px]">
+          <div className="mx-auto w-full max-w-[760px]">
             <ul className="divide-y divide-line-2 overflow-hidden rounded-xl border border-line bg-surface">
               {items.map((n) => (
                 <li key={n.id}>

@@ -45,7 +45,7 @@ export function AssignPanel({
               </button>
             </Menu.Trigger>
             <Menu.Portal>
-              <Menu.Content align="start" sideOffset={6} className="z-50 max-h-80 w-[320px] overflow-auto rounded-[9px] border border-line bg-surface p-1.5 shadow-[0_14px_32px_rgba(21,48,42,0.16)]">
+              <Menu.Content align="start" sideOffset={6} className="z-50 max-h-80 w-[min(320px,calc(100vw-32px))] overflow-auto rounded-[9px] border border-line bg-surface p-1.5 shadow-[0_14px_32px_rgba(21,48,42,0.16)]">
                 <MenuRow label="Unassigned" onSelect={() => setPicked(null)} selected={picked === null} />
                 <div className="px-2.5 pb-1 pt-2 text-[12px] text-ink-3">Agents, fewest pending first</div>
                 {agents.map((a) => (

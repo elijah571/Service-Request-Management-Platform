@@ -9,10 +9,10 @@ export interface LedgerColumn {
 
 export function LedgerStrip({ columns }: { columns: LedgerColumn[] }) {
   return (
-    <div className="grid rounded-[10px] border border-line bg-surface" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
-      {columns.map((c, i) => (
-        <div key={c.label} className="px-5 py-4" style={{ borderLeft: i === 0 ? undefined : "1px solid var(--color-line-2)" }}>
-          <div className="text-[30px] font-semibold leading-none tabular-nums text-ink">{c.value}</div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+      {columns.map((c) => (
+        <div key={c.label} className="min-w-0 rounded-[10px] border border-line bg-surface px-4 py-4 sm:px-5">
+          <div className="text-[26px] font-semibold leading-none tabular-nums text-ink sm:text-[30px]">{c.value}</div>
           <div className="mt-2 text-[13px] text-ink-2">{c.label}</div>
           {c.definition && <div className="mt-0.5 text-[11.5px] text-ink-3">{c.definition}</div>}
           {c.action && (
