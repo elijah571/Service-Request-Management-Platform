@@ -4,6 +4,7 @@ import { usersRouter } from "./modules/users/users.routes";
 import { requestsRouter } from "./modules/requests/requests.routes";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes";
 import { categoriesRouter } from "./modules/categories/categories.routes";
+import { notificationsRouter } from "./modules/notifications/notifications.routes";
 import { authenticate } from "./middleware/authenticate";
 import { globalRateLimiter } from "./middleware/rateLimit";
 
@@ -36,3 +37,4 @@ apiV1Router.use("/users", usersRouter);
 apiV1Router.use("/requests", requestsRouter);
 apiV1Router.use("/categories", categoriesRouter);
 apiV1Router.use("/dashboard", dashboardRouter);
+apiV1Router.use("/notifications", notificationsRouter);

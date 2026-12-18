@@ -12,7 +12,8 @@ database would pass while the real query leaks data.
 | Integration | Every endpoint over HTTP against real PostgreSQL: auth, validation, permissions, transactions, conflicts | Vitest + Supertest |
 | Security | Cross-customer isolation; agents limited to assigned requests (incl. after reassignment); admin-route guards; role injection; expired/tampered tokens | Integration suite |
 | Category administration | Admin-only writes; inactive filtering; duplicate-name conflicts; inactive category retains existing request links | `categories.test.ts` |
-| Session | Cookie flags; refresh rotation; reuse detection; logout; Origin check; rate limiting | Integration suite |
+| Session | Cookie flags; refresh rotation; reuse detection; absolute family cap; opaque errors; logout; Origin check; rate limiting | `auth.test.ts`, integration suite |
+| Notifications | Emission on new request, assignment and status/note changes; owner-scoped feed; unread filter; mark-read; auth required | `notifications.test.ts` (server), `NotificationBell.test.tsx` (client) |
 
 ## Setup
 

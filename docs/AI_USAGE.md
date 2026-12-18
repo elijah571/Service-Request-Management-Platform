@@ -88,6 +88,32 @@ surface the SPA uses, so the frontend can run against the real API (set
 - Server suite expanded to 82 tests (email verify, reset, change password,
   delete-account 409/403, pendingCount).
 
+## Phase 10 — Notifications & token hardening (generated, reviewed)
+- Added an in-app notifications feature: `notifications` table + enum (forward-only
+  migration), a user-scoped `modules/notifications` (feed, unread count, mark-read),
+  and event emitters wired into the request module for new-request, assignment and
+  status/note changes. Emission is fire-and-forget (after commit, never throws into
+  the request path). See `ADR-004`.
+- Client: a notification bell with an unread badge that polls the count, a popover
+  feed, and a full notifications page; MSW mocks and tests added.
+- Hardened refresh-token rotation: keyed HMAC-SHA256 token hashing (was plain
+  SHA-256), an absolute family lifetime cap (`REFRESH_TOKEN_ABSOLUTE_TTL_DAYS`), and
+  opaque `401`s on every refresh failure so token state cannot be probed.
+- Verification: server and client typecheck, build and full test suites pass
+  (server 97, client 32); the Postman collection runs green end-to-end via newman,
+  plus a live notification smoke test. Docs (README, ARCHITECTURE, ERD, traceability,
+  TESTING, DEPLOYMENT) updated to match.
+- Note: a GIN trigram index on `service_requests` is raw SQL in the init migration;
+  `prisma migrate dev` reports it as drift, so generated migrations are hand-edited to
+  drop the spurious `DROP INDEX` lines.
+
+## Phase 11 — Client API state (reviewed)
+- Migrated client API queries and mutations to Redux Toolkit Query hooks,
+  including authentication/account flows, request workflows, dashboards,
+  categories, team management, and notifications.
+- Added tag-based cache invalidation and a per-test Redux store, removed the
+  React Query dependency, and updated the architecture notes.
+
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.

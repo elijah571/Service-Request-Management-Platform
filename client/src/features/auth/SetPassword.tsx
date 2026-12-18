@@ -6,7 +6,7 @@ import { AuthLayout } from "./AuthLayout";
 import { PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
-import { authApi } from "../../api/endpoints/auth";
+import { useChangePasswordMutation } from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
@@ -26,12 +26,16 @@ export function SetPassword() {
   const { reload, user } = useAuth();
   const toast = useToast();
   const { register, handleSubmit, watch, setError, formState } = useForm<Form>({ resolver: zodResolver(schema) });
+  const [changePassword, changePasswordMutation] = useChangePasswordMutation();
   const password = watch("password") ?? "";
   const confirm = watch("confirm") ?? "";
 
   async function onSubmit(values: Form) {
     try {
-      await authApi.changePassword({ currentPassword: values.temporary, newPassword: values.password });
+      await changePassword({
+        currentPassword: values.temporary,
+        newPassword: values.password,
+      }).unwrap();
       await reload();
       toast({ message: "Password saved." });
       navigate(user ? homePathFor(user.role) : "/", { replace: true });
@@ -52,7 +56,7 @@ export function SetPassword() {
           <PasswordField label="Confirm new password" autoComplete="new-password" error={formState.errors.confirm?.message} {...register("confirm")} />
           <PasswordChecklist password={password} confirm={confirm} showMatch />
         </div>
-        <Button type="submit" size="block" loading={formState.isSubmitting}>{formState.isSubmitting ? "Saving…" : "Save password"}</Button>
+        <Button type="submit" size="block" loading={changePasswordMutation.isLoading}>{changePasswordMutation.isLoading ? "Saving…" : "Save password"}</Button>
       </form>
     </AuthLayout>
   );

@@ -1,17 +1,18 @@
 import type { ReactElement, ReactNode } from "react";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider } from "react-redux";
+import { createAppStore } from "../app/store";
 import { ToastProvider } from "../components/Toast";
 
 export function renderWithProviders(ui: ReactElement, route = "/") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const store = createAppStore();
   const Wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
+    <Provider store={store}>
       <ToastProvider>
         <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
       </ToastProvider>
-    </QueryClientProvider>
+    </Provider>
   );
   return render(ui, { wrapper: Wrapper });
 }

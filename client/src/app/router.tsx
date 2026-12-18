@@ -19,6 +19,7 @@ const AgentOverview = lazy(() => import("../features/dashboard/AgentOverview").t
 const AdminDashboard = lazy(() => import("../features/dashboard/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
 const TeamPage = lazy(() => import("../features/team/TeamPage").then((m) => ({ default: m.TeamPage })));
 const AccountPage = lazy(() => import("../features/account/AccountPage").then((m) => ({ default: m.AccountPage })));
+const NotificationsPage = lazy(() => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
 
 function page(element: ReactNode) {
   return <Suspense fallback={<LoadingScreen />}>{element}</Suspense>;
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
           { path: "/dashboard", element: <RoleGuard roles={["ADMIN"]}>{page(<AdminDashboard />)}</RoleGuard> },
           { path: "/team", element: <RoleGuard roles={["ADMIN"]}>{page(<TeamPage />)}</RoleGuard> },
           { path: "/account", element: page(<AccountPage />) },
+          { path: "/notifications", element: page(<NotificationsPage />) },
         ],
       },
     ],

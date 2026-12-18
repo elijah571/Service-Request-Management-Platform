@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
-import { dashboardApi } from "../../api/endpoints/dashboard";
-import { requestsApi, type RequestFilters } from "../../api/endpoints/requests";
-import { queryKeys } from "../../api/queryKeys";
+import {
+  useGetSummaryQuery,
+  useListRequestsQuery,
+} from "../../api/rtkApi";
+import type { RequestFilters } from "../../api/endpoints/requests";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { LedgerStrip } from "../../components/LedgerStrip";
 import { Panel, PanelHeader, PanelBody } from "../../components/Panel";
@@ -12,11 +13,11 @@ import { DelayedSkeleton } from "../../components/Skeleton";
 import { formatRelative, firstName } from "../../lib/format";
 
 export function AgentOverview() {
-  const summary = useQuery({ queryKey: queryKeys.summary, queryFn: dashboardApi.summary });
+  const summary = useGetSummaryQuery();
   const queueFilters: RequestFilters = { status: ["OPEN", "IN_PROGRESS", "ON_HOLD"], sortBy: "priority", sortOrder: "desc", pageSize: 10 };
-  const queue = useQuery({ queryKey: queryKeys.requests(queueFilters), queryFn: () => requestsApi.list(queueFilters) });
+  const queue = useListRequestsQuery(queueFilters);
   const waitingFilters: RequestFilters = { status: ["RESOLVED"], pageSize: 10 };
-  const waiting = useQuery({ queryKey: queryKeys.requests(waitingFilters), queryFn: () => requestsApi.list(waitingFilters) });
+  const waiting = useListRequestsQuery(waitingFilters);
 
   const s = summary.data;
   return (

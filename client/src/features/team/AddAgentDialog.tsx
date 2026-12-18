@@ -1,10 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
-import { usersApi } from "../../api/endpoints/users";
-import { queryClient } from "../../app/queryClient";
-import { queryKeys } from "../../api/queryKeys";
+import { useCreateAgentMutation } from "../../api/rtkApi";
 import { Modal } from "../../components/Modal";
 import { TextField } from "../../components/form";
 import { Button } from "../../components/Button";
@@ -28,23 +25,22 @@ export function AddAgentDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const toast = useToast();
   const { register, handleSubmit, setValue, setError, reset, formState } = useForm<Form>({ resolver: zodResolver(schema) });
 
-  const mut = useMutation({
-    mutationFn: (v: Form) => usersApi.createAgent(v),
-    onSuccess: () => {
+  const [createAgent, mut] = useCreateAgentMutation();
+  async function addAgent(values: Form) {
+    try {
+      await createAgent(values).unwrap();
       toast({ message: "Agent added" });
-      queryClient.invalidateQueries({ queryKey: queryKeys.staff });
       reset();
       onOpenChange(false);
-    },
-    onError: (err) => {
+    } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_TAKEN") setError("email", { message: "This email is already registered." });
-    },
-  });
+    }
+  }
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Add an agent" subtitle="Agents see and work only the requests assigned to them."
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={mut.isPending} onClick={handleSubmit((v) => mut.mutate(v))}>Add agent</Button></>}>
-      <form onSubmit={handleSubmit((v) => mut.mutate(v))} className="space-y-4">
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={mut.isLoading} onClick={handleSubmit(addAgent)}>Add agent</Button></>}>
+      <form onSubmit={handleSubmit(addAgent)} className="space-y-4">
         <TextField label="Full name" error={formState.errors.name?.message} {...register("name")} />
         <TextField label="Email" type="email" error={formState.errors.email?.message} {...register("email")} />
         <TextField label="Temporary password" help="Share it with them securely. They'll be asked to choose their own password when they first sign in."

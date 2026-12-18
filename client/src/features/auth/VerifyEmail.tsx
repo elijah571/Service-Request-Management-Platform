@@ -4,7 +4,10 @@ import { AuthLayout } from "./AuthLayout";
 import { CodeInput } from "./CodeInput";
 import { Button } from "../../components/Button";
 import { Banner } from "../../components/Banner";
-import { authApi } from "../../api/endpoints/auth";
+import {
+  useResendVerificationEmailMutation,
+  useVerifyEmailMutation,
+} from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
@@ -21,6 +24,8 @@ export function VerifyEmail() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [verifyEmail] = useVerifyEmailMutation();
+  const [resendVerificationEmail] = useResendVerificationEmailMutation();
 
   if (!email) return <Navigate to="/register" replace />;
 
@@ -28,7 +33,7 @@ export function VerifyEmail() {
     setBusy(true);
     setError(undefined);
     try {
-      const user = await authApi.verifyEmail({ email: email!, code: value });
+      const user = await verifyEmail({ email: email!, code: value }).unwrap();
       setUser(user);
       toast({ message: `Email verified. Welcome, ${firstName(user.name)}.` });
       navigate(homePathFor(user.role), { replace: true });
@@ -43,7 +48,7 @@ export function VerifyEmail() {
   }
 
   async function resend() {
-    await authApi.resendEmail({ email: email! }).catch(() => {});
+    await resendVerificationEmail({ email: email! });
     reset();
     toast({ message: "We've sent a new code." });
   }

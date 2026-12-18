@@ -2,7 +2,8 @@
 
 Customers submit service requests; admins assign them to agents; agents work them
 through a defined lifecycle to resolution. Every change is recorded in an
-append-only timeline.
+append-only timeline, and the people involved get in-app notifications (a bell
+with an unread badge) as requests are created, assigned and progressed.
 
 This repository is a **modular monolith**: one Express 5 + TypeScript API, one
 PostgreSQL database, and (from Phase 8) one React SPA. The full design,
@@ -86,7 +87,8 @@ missing or invalid. See [`server/.env.example`](server/.env.example).
 | `REDIS_URL` | Redis cache and shared rate-limit store; required as `rediss://` in production |
 | `JWT_SECRET` | Access-token signing key (≥ 32 chars) |
 | `ACCESS_TOKEN_TTL` | Access-token lifetime (default `15m`) |
-| `REFRESH_TOKEN_TTL_DAYS` | Refresh-token lifetime in days (default `7`) |
+| `REFRESH_TOKEN_TTL_DAYS` | Sliding refresh-token lifetime in days (default `7`) |
+| `REFRESH_TOKEN_ABSOLUTE_TTL_DAYS` | Hard family lifetime, sign-in to forced re-login (default `30`; must be ≥ `REFRESH_TOKEN_TTL_DAYS`) |
 | `CORS_ORIGIN` | Allowed frontend origins (comma-separated); also used by the Origin check |
 | `TRUST_PROXY` | Number of proxies in front of the API (2 in production) |
 | `RATE_LIMIT_MAX` | Max auth attempts per window (default `10`) |

@@ -6,11 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { authApi } from "../api/endpoints/auth";
+import { useDispatch } from "react-redux";
 import { ApiError } from "../api/client";
 import { refreshSession } from "../api/refresh";
+import { useLazyCheckSessionQuery, useLogoutMutation, api } from "../api/rtkApi";
 import { onSessionExpired } from "../api/sessionExpiry";
-import { queryClient } from "../app/queryClient";
+import type { AppDispatch } from "../app/store";
 import type { User } from "../api/types";
 
 type Status = "loading" | "authed" | "anon";
@@ -26,43 +27,47 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const dispatch = useDispatch<AppDispatch>();
+  const [checkSession] = useLazyCheckSessionQuery();
+  const [logout] = useLogoutMutation();
   const [user, setUserState] = useState<User | null>(null);
   const [status, setStatus] = useState<Status>("loading");
 
   const setUser = useCallback((u: User | null) => {
+    if (!u) dispatch(api.util.resetApiState());
     setUserState(u);
     setStatus(u ? "authed" : "anon");
-  }, []);
+  }, [dispatch]);
 
   // Loads /me. On 401 it attempts a single refresh (AuthGuard behaviour) and
   // retries once before giving up.
   const reload = useCallback(async () => {
     try {
-      setUser(await authApi.me());
+      setUser(await checkSession().unwrap());
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         const ok = await refreshSession();
         if (ok) {
           try {
-            setUser(await authApi.me());
+            setUser(await checkSession().unwrap());
             return;
           } catch {
-            /* fall through */
+            setUser(null);
+            return;
           }
         }
       }
       setUser(null);
     }
-  }, [setUser]);
+  }, [checkSession, setUser]);
 
   const signOut = useCallback(async () => {
     try {
-      await authApi.logout();
+      await logout().unwrap();
     } finally {
-      queryClient.clear();
       setUser(null);
     }
-  }, [setUser]);
+  }, [logout, setUser]);
 
   useEffect(() => {
     void reload();
@@ -72,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // into a redirect to /login.
   useEffect(() => {
     onSessionExpired(() => {
-      queryClient.clear();
       setUser(null);
     });
   }, [setUser]);

@@ -113,6 +113,21 @@ const CATEGORY_SCHEMA = {
   },
 } as const;
 
+const NOTIFICATION_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    type: {
+      type: "string",
+      enum: ["NEW_REQUEST", "REQUEST_ASSIGNED", "STATUS_CHANGED", "NOTE_ADDED"],
+    },
+    message: { type: "string" },
+    requestId: { type: "string", format: "uuid", nullable: true },
+    read: { type: "boolean" },
+    createdAt: { type: "string", format: "date-time" },
+  },
+} as const;
+
 function dataResponse(ref: string, description: string) {
   return {
     description,
@@ -153,6 +168,7 @@ export const openApiDocument = {
       ServiceRequest: REQUEST_SCHEMA,
       TimelineEvent: EVENT_SCHEMA,
       RequestCategory: CATEGORY_SCHEMA,
+      Notification: NOTIFICATION_SCHEMA,
       PageMeta: PAGE_META,
     },
   },
@@ -738,6 +754,112 @@ export const openApiDocument = {
               },
             },
           },
+          "401": errorResponse("Not signed in"),
+        },
+      },
+    },
+    "/api/v1/notifications": {
+      get: {
+        tags: ["Notifications"],
+        summary: "List the signed-in user's notifications (newest first)",
+        parameters: [
+          { name: "unread", in: "query", schema: { type: "boolean" }, description: "Only unread" },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "pageSize", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          "200": {
+            description: "Notification feed; meta includes the total unread count",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { type: "array", items: { $ref: "#/components/schemas/Notification" } },
+                    meta: {
+                      allOf: [
+                        { $ref: "#/components/schemas/PageMeta" },
+                        { type: "object", properties: { unreadCount: { type: "integer" } } },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": errorResponse("Not signed in"),
+        },
+      },
+    },
+    "/api/v1/notifications/unread-count": {
+      get: {
+        tags: ["Notifications"],
+        summary: "Unread count only (lightweight badge poll)",
+        responses: {
+          "200": {
+            description: "Unread count",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { type: "object", properties: { count: { type: "integer" } } },
+                  },
+                },
+              },
+            },
+          },
+          "401": errorResponse("Not signed in"),
+        },
+      },
+    },
+    "/api/v1/notifications/read": {
+      patch: {
+        tags: ["Notifications"],
+        summary: "Mark notifications read (specific ids, or all)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [
+                  {
+                    type: "object",
+                    required: ["all"],
+                    properties: { all: { type: "boolean", enum: [true] } },
+                  },
+                  {
+                    type: "object",
+                    required: ["ids"],
+                    properties: {
+                      ids: {
+                        type: "array",
+                        items: { type: "string", format: "uuid" },
+                        minItems: 1,
+                        maxItems: 200,
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Number marked read",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { type: "object", properties: { updated: { type: "integer" } } },
+                  },
+                },
+              },
+            },
+          },
+          "400": errorResponse("Invalid body"),
           "401": errorResponse("Not signed in"),
         },
       },

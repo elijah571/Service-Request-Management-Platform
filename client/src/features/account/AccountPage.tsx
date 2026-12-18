@@ -2,9 +2,8 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
+import { useChangePasswordMutation } from "../../api/rtkApi";
 import { useAuth } from "../../auth/AuthContext";
-import { authApi } from "../../api/endpoints/auth";
 import { ApiError } from "../../api/client";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Panel, PanelHeader, PanelBody } from "../../components/Panel";
@@ -28,11 +27,21 @@ export function AccountPage() {
   const password = watch("password") ?? "";
   const confirm = watch("confirm") ?? "";
 
-  const mut = useMutation({
-    mutationFn: (v: Form) => authApi.changePassword({ currentPassword: v.current, newPassword: v.password }),
-    onSuccess: () => { reset(); toast({ message: "Password changed. You've been signed out on other devices." }); },
-    onError: (err) => { if (err instanceof ApiError && err.code === "INVALID_CURRENT_PASSWORD") setError("current", { message: "Your current password is incorrect." }); },
-  });
+  const [changePassword, mut] = useChangePasswordMutation();
+  async function submit(v: Form) {
+    try {
+      await changePassword({
+        currentPassword: v.current,
+        newPassword: v.password,
+      }).unwrap();
+      reset();
+      toast({ message: "Password changed. You've been signed out on other devices." });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "INVALID_CURRENT_PASSWORD") {
+        setError("current", { message: "Your current password is incorrect." });
+      }
+    }
+  }
 
   if (!user) return null;
   const roleLabel = user.role === "CUSTOMER" ? "Customer" : user.role === "AGENT" ? "Agent" : "Admin";
@@ -57,14 +66,14 @@ export function AccountPage() {
           <Panel>
             <PanelHeader title="Change password" />
             <PanelBody>
-              <form onSubmit={handleSubmit((v) => mut.mutate(v))} className="space-y-4">
+              <form onSubmit={handleSubmit(submit)} className="space-y-4">
                 <PasswordField label="Current password" autoComplete="current-password" error={formState.errors.current?.message} {...register("current")} />
                 <PasswordField label="New password" autoComplete="new-password" error={formState.errors.password?.message} {...register("password")} />
                 <div>
                   <PasswordField label="Confirm new password" autoComplete="new-password" error={formState.errors.confirm?.message} {...register("confirm")} />
                   <PasswordChecklist password={password} confirm={confirm} showMatch />
                 </div>
-                <Button type="submit" loading={mut.isPending}>{mut.isPending ? "Changing…" : "Change password"}</Button>
+                <Button type="submit" loading={mut.isLoading}>{mut.isLoading ? "Changing…" : "Change password"}</Button>
               </form>
             </PanelBody>
           </Panel>

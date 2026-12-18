@@ -3,7 +3,10 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { AuthLayout } from "./AuthLayout";
 import { CodeInput } from "./CodeInput";
 import { Button } from "../../components/Button";
-import { authApi } from "../../api/endpoints/auth";
+import {
+  useForgotPasswordMutation,
+  useVerifyResetCodeMutation,
+} from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { useFlowEmail, useCountdown, formatCountdown } from "./useAuthFlow";
@@ -16,6 +19,8 @@ export function ResetCode() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [verifyResetCode] = useVerifyResetCodeMutation();
+  const [forgotPassword] = useForgotPasswordMutation();
 
   if (!email) return <Navigate to="/forgot-password" replace />;
 
@@ -23,7 +28,7 @@ export function ResetCode() {
     setBusy(true);
     setError(undefined);
     try {
-      const { resetToken } = await authApi.verifyResetCode({ email: email!, code: value });
+      const { resetToken } = await verifyResetCode({ email: email!, code: value }).unwrap();
       navigate("/reset-password", { state: { resetToken } });
     } catch (err) {
       if (err instanceof ApiError && err.code === "INVALID_CODE") setError("That code isn't right.");
@@ -34,7 +39,7 @@ export function ResetCode() {
   }
 
   async function resend() {
-    await authApi.forgotPassword({ email: email! }).catch(() => {});
+    await forgotPassword({ email: email! }).unwrap().catch(() => {});
     reset();
     toast({ message: "We've sent a new code." });
   }

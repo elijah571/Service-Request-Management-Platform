@@ -3,12 +3,16 @@ import { env } from "./config/env";
 import { prisma } from "./lib/prisma";
 import { logger } from "./lib/logger";
 import { connectRedis, disconnectRedis } from "./lib/redis";
+import { verifyEmailTransport } from "./lib/email";
 
 const app = buildApp();
 let server: ReturnType<typeof app.listen> | undefined;
 
 async function start() {
   if (env.REDIS_URL) await connectRedis();
+  // Non-blocking: just reports whether email is enabled, so SMTP problems are
+  // visible at boot (in dev and in the container) instead of surfacing later.
+  void verifyEmailTransport();
   server = app.listen(env.PORT, () => {
     logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });

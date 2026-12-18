@@ -8,7 +8,10 @@ import { Brand } from "./Brand";
 import { TextField, PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { Banner } from "../../components/Banner";
-import { authApi } from "../../api/endpoints/auth";
+import {
+  useLoginMutation,
+  useResendVerificationEmailMutation,
+} from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { homePathFor } from "../../app/home";
@@ -22,6 +25,8 @@ export function SignIn() {
   const [params] = useSearchParams();
   const [banner, setBanner] = useState<string | null>(null);
   const { register, handleSubmit, formState } = useForm<Form>({ resolver: zodResolver(schema) });
+  const [login, loginMutation] = useLoginMutation();
+  const [resendVerificationEmail] = useResendVerificationEmailMutation();
 
   const reason = params.get("reason");
   const next = params.get("next");
@@ -29,13 +34,13 @@ export function SignIn() {
   async function onSubmit(values: Form) {
     setBanner(null);
     try {
-      const user = await authApi.login(values);
+      const user = await login(values).unwrap();
       setUser(user);
       if (user.mustChangePassword) navigate("/set-password", { replace: true });
       else navigate(next ?? homePathFor(user.role), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
-        await authApi.resendEmail({ email: values.email }).catch(() => {});
+        void resendVerificationEmail({ email: values.email });
         navigate("/verify-email", { state: { email: values.email, info: true } });
         return;
       }
@@ -67,8 +72,8 @@ export function SignIn() {
           error={formState.errors.password?.message}
           {...register("password")}
         />
-        <Button type="submit" size="block" loading={formState.isSubmitting}>
-          {formState.isSubmitting ? "Signing in…" : "Sign in"}
+        <Button type="submit" size="block" loading={loginMutation.isLoading}>
+          {loginMutation.isLoading ? "Signing in…" : "Sign in"}
         </Button>
       </form>
 

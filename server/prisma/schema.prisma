@@ -62,6 +62,15 @@ enum VerificationPurpose {
   @@map("verification_purpose")
 }
 
+enum NotificationType {
+  NEW_REQUEST
+  REQUEST_ASSIGNED
+  STATUS_CHANGED
+  NOTE_ADDED
+
+  @@map("notification_type")
+}
+
 model User {
   id                 String    @id @default(uuid()) @db.Uuid
   name               String    @db.VarChar(120)
@@ -89,6 +98,9 @@ model User {
 
   // Category management
   categoriesCreated RequestCategory[] @relation("CategoryCreator")
+
+  // In-app notifications addressed to this user
+  notifications Notification[]
 
   @@map("users")
 }
@@ -152,6 +164,8 @@ model ServiceRequest {
   category RequestCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   events RequestEvent[]
+
+  notifications Notification[]
 
   // Prevent duplicate submissions from the same customer.
   @@unique([customerId, idempotencyKey])
@@ -219,4 +233,25 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+// In-app notification addressed to one user. The message is denormalised at
+// creation time so the feed renders without extra joins; requestId deep-links to
+// the related request (set null if the request is ever removed).
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  message   String           @db.VarChar(255)
+  requestId String?          @map("request_id") @db.Uuid
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  request ServiceRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  // Feed listing (newest first) and unread-count lookups per user.
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+  @@map("notifications")
 }
