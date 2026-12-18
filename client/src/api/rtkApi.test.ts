@@ -26,18 +26,32 @@ afterEach(() => {
 });
 
 describe("RTK Query API", () => {
-  it("preserves structured API errors for mutation callers", async () => {
+  it("stores serializable API errors and preserves their fields for mutation callers", async () => {
     const error = new ApiError(403, "EMAIL_NOT_VERIFIED", "Verify your email");
     login.mockRejectedValue(error);
     const store = createAppStore();
+    const args = {
+      email: "customer@example.com",
+      password: "password",
+    };
+
+    const result = await store.dispatch(api.endpoints.login.initiate(args));
+    const resultError = "error" in result ? result.error : undefined;
+    expect(resultError).toEqual({
+      name: "ApiError",
+      status: 403,
+      code: "EMAIL_NOT_VERIFIED",
+      message: "Verify your email",
+    });
+    expect(resultError).not.toBeInstanceOf(Error);
 
     await expect(
-      store.dispatch(
-        api.endpoints.login.initiate({
-          email: "customer@example.com",
-          password: "password",
-        }),
-      ).unwrap(),
-    ).rejects.toBe(error);
+      store.dispatch(api.endpoints.login.initiate(args)).unwrap(),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      status: 403,
+      code: "EMAIL_NOT_VERIFIED",
+      message: "Verify your email",
+    });
   });
 });

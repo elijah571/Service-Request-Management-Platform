@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDeleteAccountMutation } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { Modal } from "../../components/Modal";
 import { PasswordField } from "../../components/form";
@@ -10,11 +10,16 @@ import { Banner } from "../../components/Banner";
 
 // Maps a delete-account failure to UI state. Pure, so it is unit-tested directly.
 export function parseDeleteError(err: unknown): { activeCount?: number; fieldError?: string } {
-  if (err instanceof ApiError && err.code === "HAS_ACTIVE_REQUESTS") {
-    const count = (err.raw as { error?: { details?: { count?: number } } })?.error?.details?.count ?? 0;
+  if (isApiError(err) && err.code === "HAS_ACTIVE_REQUESTS") {
+    const count =
+      err.details &&
+      "count" in err.details &&
+      typeof err.details.count === "number"
+        ? err.details.count
+        : 0;
     return { activeCount: count };
   }
-  if (err instanceof ApiError && err.code === "INVALID_CURRENT_PASSWORD") {
+  if (isApiError(err) && err.code === "INVALID_CURRENT_PASSWORD") {
     return { fieldError: "That password is incorrect." };
   }
   return {};

@@ -1,5 +1,5 @@
 import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
-import { ApiError } from "./client";
+import { ApiError, serializeApiError, type ApiErrorPayload } from "./client";
 import { authApi } from "./endpoints/auth";
 import { categoriesApi } from "./endpoints/categories";
 import { dashboardApi } from "./endpoints/dashboard";
@@ -12,18 +12,19 @@ async function run<T>(operation: () => Promise<T>) {
   try {
     return { data: await operation() };
   } catch (error) {
+    const apiError =
+      error instanceof ApiError
+        ? error
+        : new ApiError(0, "UNKNOWN", "Something went wrong", error);
     return {
-      error:
-        error instanceof ApiError
-          ? error
-          : new ApiError(0, "UNKNOWN", "Something went wrong", error),
+      error: serializeApiError(apiError),
     };
   }
 }
 
 export const api = createApi({
   reducerPath: "api",
-  baseQuery: fakeBaseQuery<ApiError>(),
+  baseQuery: fakeBaseQuery<ApiErrorPayload>(),
   tagTypes: [
     "Request",
     "Summary",

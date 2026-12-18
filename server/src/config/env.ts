@@ -2,6 +2,10 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
 
+export function parseCorsOrigins(value: string): string[] {
+  return value.split(",").map((origin) => origin.trim()).filter(Boolean);
+}
+
 // Load the environment file that matches the current mode. Real environment
 // variables (as set on Render/Vercel) always win, so this is a no-op in
 // production where no .env file is present.
@@ -87,7 +91,7 @@ const EnvSchema = z.object({
     context.addIssue({ code: "custom", path: ["TRUST_PROXY"], message: "Set TRUST_PROXY to the trusted TLS proxy hop count in production" });
   }
   if (value.NODE_ENV === "production") {
-    const origins = value.CORS_ORIGIN.split(",").map((item) => item.trim()).filter(Boolean);
+    const origins = parseCorsOrigins(value.CORS_ORIGIN);
     if (origins.length === 0) {
       context.addIssue({ code: "custom", path: ["CORS_ORIGIN"], message: "Configure at least one exact HTTPS frontend origin" });
     }
@@ -122,9 +126,7 @@ export const env = {
   isTest: raw.NODE_ENV === "test",
   isDevelopment: raw.NODE_ENV === "development",
   // Parsed allowlist used by CORS and the Origin check.
-  corsOrigins: raw.CORS_ORIGIN.split(",")
-    .map((o) => o.trim())
-    .filter(Boolean),
+  corsOrigins: parseCorsOrigins(raw.CORS_ORIGIN),
   // Email is "configured" only when the SMTP host and credentials are present.
   emailConfigured: Boolean(raw.SMTP_HOST && raw.EMAIL_USER && raw.EMAIL_PASS),
 } as const;

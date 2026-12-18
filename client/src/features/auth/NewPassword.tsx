@@ -7,7 +7,7 @@ import { PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
 import { useResetPasswordMutation } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 
 const schema = z
   .object({
@@ -33,7 +33,7 @@ export function NewPassword() {
       await resetPassword({ resetToken: resetToken!, password: values.password }).unwrap();
       navigate("/login?reason=reset", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "RESET_TOKEN_INVALID")
+      if (isApiError(err) && err.code === "RESET_TOKEN_INVALID")
         navigate("/forgot-password", { replace: true });
     }
   }

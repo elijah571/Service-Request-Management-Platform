@@ -127,13 +127,20 @@ docker-compose.yml     # local PostgreSQL (dev + test)
 docs/                  # architecture, testing and AI-usage notes
 docs/decisions/        # architecture decision records
 server/                # the API (see docs/ARCHITECTURE.md §6.1)
-vercel.json            # SPA hosting + /api/* rewrite to the API (Phase 8)
+client/vercel.json     # Vercel SPA hosting + /api/* proxy to the API
 render.yaml            # API + managed PostgreSQL blueprint
 ```
 
 ## Deployment
 
 The SPA is hosted on Vercel and rewrites `/api/*` to the API on Render, so the
-API is same-origin and session cookies stay first-party. See
-`render.yaml`, `vercel.json` and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-§5.2 and §16.
+API is same-origin and session cookies stay first-party. For the Vercel
+project, set the Root Directory to `client`, use `npm run build` as the build
+command, and `dist` as the output directory. Set `API_ORIGIN` in Vercel's
+environment variables to the deployed API origin only (for example,
+`https://your-api.onrender.com`, without `/api`). Add the deployed frontend
+origin to the API's `CORS_ORIGIN` allowlist. The Vercel config reads
+`API_ORIGIN` for its `/api/*` proxy and serves the SPA for other paths. The
+local frontend environment template is `client/.env.example`. See
+`render.yaml`, `client/vercel.json` and
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §5.2 and §16.

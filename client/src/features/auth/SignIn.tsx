@@ -12,7 +12,7 @@ import {
   useLoginMutation,
   useResendVerificationEmailMutation,
 } from "../../api/rtkApi";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { homePathFor } from "../../app/home";
 
@@ -39,12 +39,12 @@ export function SignIn() {
       if (user.mustChangePassword) navigate("/set-password", { replace: true });
       else navigate(next ?? homePathFor(user.role), { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
+      if (isApiError(err) && err.code === "EMAIL_NOT_VERIFIED") {
         void resendVerificationEmail({ email: values.email });
         navigate("/verify-email", { state: { email: values.email, info: true } });
         return;
       }
-      if (err instanceof ApiError && (err.code === "RATE_LIMITED" || err.status === 429))
+      if (isApiError(err) && (err.code === "RATE_LIMITED" || err.status === 429))
         setBanner("Too many attempts. Try again in 15 minutes.");
       else setBanner("Email or password is incorrect.");
     }

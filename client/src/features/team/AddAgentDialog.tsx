@@ -7,7 +7,7 @@ import { TextField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { Banner } from "../../components/Banner";
 import { useToast } from "../../components/Toast";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 
 const schema = z.object({
   name: z.string().min(1, "Enter a name"),
@@ -33,7 +33,7 @@ export function AddAgentDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       reset();
       onOpenChange(false);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "EMAIL_TAKEN") setError("email", { message: "This email is already registered." });
+      if (isApiError(err) && err.code === "EMAIL_TAKEN") setError("email", { message: "This email is already registered." });
     }
   }
 

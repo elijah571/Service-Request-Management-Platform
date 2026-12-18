@@ -27,6 +27,36 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiErrorPayload {
+  name: "ApiError";
+  status: number;
+  code: string;
+  message: string;
+  details?: ApiError["details"];
+}
+
+export function isApiError(error: unknown): error is ApiError | ApiErrorPayload {
+  if (error instanceof ApiError) return true;
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as Partial<ApiErrorPayload>;
+  return (
+    candidate.name === "ApiError" &&
+    typeof candidate.status === "number" &&
+    typeof candidate.code === "string" &&
+    typeof candidate.message === "string"
+  );
+}
+
+export function serializeApiError(error: ApiError): ApiErrorPayload {
+  return {
+    name: "ApiError",
+    status: error.status,
+    code: error.code,
+    message: error.message,
+    ...(error.details ? { details: error.details } : {}),
+  };
+}
+
 interface RequestInit_ {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;

@@ -10,7 +10,7 @@ import {
 } from "../../api/rtkApi";
 import type { AppDispatch } from "../../app/store";
 import { useAuth } from "../../auth/AuthContext";
-import { ApiError } from "../../api/client";
+import { isApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Panel, PanelBody } from "../../components/Panel";
@@ -72,17 +72,17 @@ export function RequestDetailPage() {
       setAssignError(undefined);
       toast({ message: r.assignee ? `Assigned to ${r.assignee.name}` : "Unassigned" });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "INVALID_ASSIGNEE") setAssignError("Choose a staff member from the list.");
-      else if (err instanceof ApiError && err.code === "REQUEST_FINALIZED") setAssignError("This request is closed, so it can't be assigned.");
+      if (isApiError(err) && err.code === "INVALID_ASSIGNEE") setAssignError("Choose a staff member from the list.");
+      else if (isApiError(err) && err.code === "REQUEST_FINALIZED") setAssignError("This request is closed, so it can't be assigned.");
       else handleMutationError(err);
     }
   }
 
   function handleMutationError(err: unknown) {
-    if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
+    if (isApiError(err) && err.code === "VERSION_CONFLICT") {
       setConflict(lastActor());
       invalidate();
-    } else if (err instanceof ApiError && err.code === "INVALID_STATUS_TRANSITION") {
+    } else if (isApiError(err) && err.code === "INVALID_STATUS_TRANSITION") {
       toast({ message: "That change isn't allowed any more. The page has been refreshed.", tone: "error" });
       invalidate();
     } else {
@@ -96,7 +96,7 @@ export function RequestDetailPage() {
   }
 
   if (query.isLoading) return <><PageHeader back={backFor(role)} /><PageBody><DelayedSkeleton /></PageBody></>;
-  if (query.error instanceof ApiError && query.error.status === 404) return <RequestNotAvailable role={role} />;
+  if (isApiError(query.error) && query.error.status === 404) return <RequestNotAvailable role={role} />;
   if (!query.data) return <RequestNotAvailable role={role} />;
 
   const req = query.data;
