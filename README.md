@@ -137,7 +137,7 @@ The SPA is hosted on Vercel and rewrites `/api/*` to the API on Render, so the
 API is same-origin and session cookies stay first-party. For the Vercel
 project, set the Root Directory to `client`; Vercel builds the Vite app with
 `npm run build` into `dist`. The `/api/*` rewrite target is set in
-`client/vercel.json` — change `https://srm-api.onrender.com` there to your
+`client/vercel.json` — set `https://srm-api-j6x8.onrender.com` there to your
 deployed API origin (Vercel's `vercel.json` does not interpolate environment
 variables, so this value is literal). Add the deployed frontend origin to the
 API's `CORS_ORIGIN` allowlist. The local frontend environment template is
