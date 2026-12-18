@@ -1,5 +1,4 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useAuth } from "../auth/AuthContext";
 import { navItemsFor } from "./navItems";
@@ -7,8 +6,7 @@ import { Brand } from "../features/auth/Brand";
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
 import { NotificationBell } from "../components/NotificationBell";
-import { dashboardApi } from "../api/endpoints/dashboard";
-import { queryKeys } from "../api/queryKeys";
+import { useGetSummaryQuery } from "../api/rtkApi";
 import { cn } from "../lib/cn";
 
 const MENU_ITEM = "flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-[13.5px] text-ink outline-none data-[highlighted]:bg-paper";
@@ -50,7 +48,7 @@ export function AppShell() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const items = user ? navItemsFor(user.role) : [];
-  const summary = useQuery({ queryKey: queryKeys.summary, queryFn: dashboardApi.summary, enabled: user?.role === "AGENT" });
+  const summary = useGetSummaryQuery(undefined, { skip: user?.role !== "AGENT" });
 
   const link = (to: string, label: string, icon: string, badge?: boolean) => (
     <NavLink key={to} to={to} end={to === "/requests"} className={({ isActive }) => cn(

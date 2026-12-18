@@ -3,11 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { requestsApi } from "../../api/endpoints/requests";
-import { categoriesApi } from "../../api/endpoints/categories";
-import { queryKeys } from "../../api/queryKeys";
-import { queryClient } from "../../app/queryClient";
+import { useCreateRequestMutation, useGetCategoriesQuery } from "../../api/rtkApi";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Panel, PanelBody } from "../../components/Panel";
 import { TextField, TextareaField, SelectField } from "../../components/form";
@@ -39,7 +35,7 @@ export function NewRequestPage() {
   const toast = useToast();
   // One idempotency key for the life of this form, so a double tap is harmless.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
-  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: categoriesApi.list });
+  const categories = useGetCategoriesQuery();
   const { register, handleSubmit, watch, setValue, setError, formState } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { priority: "MEDIUM", categoryId: "" },
@@ -49,22 +45,21 @@ export function NewRequestPage() {
   const priority = watch("priority");
   const [serverError, setServerError] = useState<string>();
 
-  const mutation = useMutation({
-    mutationFn: (values: Form) => requestsApi.create(values, idempotencyKey),
-    onSuccess: (req) => {
-      queryClient.invalidateQueries({ queryKey: ["requests"] });
+  const [createRequest, mutation] = useCreateRequestMutation();
+  const submit = async (values: Form) => {
+    try {
+      const req = await createRequest({ body: values, key: idempotencyKey }).unwrap();
       toast({ message: `Request submitted: ${req.reference}`, action: { label: "View", onClick: () => navigate(`/requests/${req.id}`) } });
       navigate(`/requests/${req.id}`);
-    },
-    onError: (err) => {
+    } catch (err) {
       if (err instanceof ApiError && err.details) {
         for (const d of err.details) {
           const field = (d.field ?? d.path) as keyof Form | undefined;
           if (field) setError(field, { message: d.message });
         }
       } else setServerError("Couldn't submit the request. Try again.");
-    },
-  });
+    }
+  };
 
   return (
     <>
@@ -73,7 +68,7 @@ export function NewRequestPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
           <Panel>
             <PanelBody>
-              <form onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
+              <form onSubmit={handleSubmit(submit)} className="space-y-4">
                 <TextField label="Title" help="A short summary, like a message subject." counter={{ value: title.length, max: 150 }}
                   error={formState.errors.title?.message} {...register("title")} />
                 <SelectField label="Category" error={formState.errors.categoryId?.message} {...register("categoryId")}>
@@ -101,10 +96,10 @@ export function NewRequestPage() {
                 {serverError && <p className="text-[12.5px] text-cancelled-text">{serverError}</p>}
 
                 <div className="flex items-center gap-3">
-                  <Button type="submit" loading={mutation.isPending}>{mutation.isPending ? "Submitting…" : "Submit request"}</Button>
+                <Button type="submit" loading={mutation.isLoading}>{mutation.isLoading ? "Submitting…" : "Submit request"}</Button>
                   <Button type="button" variant="ghost" onClick={() => navigate("/requests")}>Cancel</Button>
                 </div>
-                {mutation.isPending && <p className="text-[12.5px] text-ink-2">Keep this page open. Tapping again won't create a duplicate.</p>}
+                {mutation.isLoading && <p className="text-[12.5px] text-ink-2">Keep this page open. Tapping again won't create a duplicate.</p>}
               </form>
             </PanelBody>
           </Panel>
