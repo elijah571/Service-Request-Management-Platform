@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { requestsApi } from "../../api/endpoints/requests";
-import { usersApi } from "../../api/endpoints/users";
-import { queryKeys } from "../../api/queryKeys";
-import { queryClient } from "../../app/queryClient";
+import { useDispatch } from "react-redux";
+import {
+  api,
+  useChangeRequestAssigneeMutation,
+  useChangeRequestStatusMutation,
+  useGetRequestQuery,
+  useGetStaffQuery,
+} from "../../api/rtkApi";
+import type { AppDispatch } from "../../app/store";
 import { useAuth } from "../../auth/AuthContext";
 import { ApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
@@ -33,41 +37,46 @@ export function RequestDetailPage() {
   const { user } = useAuth();
   const role = user!.role;
   const toast = useToast();
+  const dispatch = useDispatch<AppDispatch>();
   const [conflict, setConflict] = useState<string | null>(null);
   const [assignError, setAssignError] = useState<string>();
 
-  const query = useQuery({ queryKey: queryKeys.request(id), queryFn: () => requestsApi.get(id), retry: false });
-  const staffQuery = useQuery({ queryKey: queryKeys.staff, queryFn: usersApi.listStaff, enabled: role === "ADMIN" });
+  const query = useGetRequestQuery(id, { skip: !id });
+  const staffQuery = useGetStaffQuery(undefined, { skip: role !== "ADMIN" });
+  const [changeStatus, statusMut] = useChangeRequestStatusMutation();
+  const [changeAssignee, assignMut] = useChangeRequestAssigneeMutation();
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.request(id) });
-    queryClient.invalidateQueries({ queryKey: ["requests"] });
-    queryClient.invalidateQueries({ queryKey: queryKeys.summary });
+    dispatch(api.util.invalidateTags(["Request", "Summary"]));
   };
 
-  const statusMut = useMutation({
-    mutationFn: (v: { status: RequestStatus; note?: string }) => requestsApi.changeStatus(id, { ...v, version: query.data!.version }),
-    onSuccess: (_d, v) => {
+  async function updateStatus(v: { status: RequestStatus; note?: string }) {
+    try {
+      await changeStatus({
+        id,
+        body: { ...v, version: query.data!.version },
+      }).unwrap();
       setConflict(null);
       toast({ message: toastFor(v.status) });
-      invalidate();
-    },
-    onError: (err) => handleMutationError(err),
-  });
+    } catch (err) {
+      handleMutationError(err);
+    }
+  }
 
-  const assignMut = useMutation({
-    mutationFn: (assigneeId: string | null) => requestsApi.changeAssignee(id, { assigneeId, version: query.data!.version }),
-    onSuccess: (r) => {
+  async function updateAssignee(assigneeId: string | null) {
+    try {
+      const r = await changeAssignee({
+        id,
+        body: { assigneeId, version: query.data!.version },
+      }).unwrap();
       setAssignError(undefined);
       toast({ message: r.assignee ? `Assigned to ${r.assignee.name}` : "Unassigned" });
-      invalidate();
-    },
-    onError: (err) => {
+    } catch (err) {
       if (err instanceof ApiError && err.code === "INVALID_ASSIGNEE") setAssignError("Choose a staff member from the list.");
       else if (err instanceof ApiError && err.code === "REQUEST_FINALIZED") setAssignError("This request is closed, so it can't be assigned.");
       else handleMutationError(err);
-    },
-  });
+    }
+  }
 
   function handleMutationError(err: unknown) {
     if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
@@ -91,7 +100,7 @@ export function RequestDetailPage() {
   if (!query.data) return <RequestNotAvailable role={role} />;
 
   const req = query.data;
-  const pending = statusMut.isPending;
+  const pending = statusMut.isLoading;
 
   return (
     <>
@@ -119,17 +128,17 @@ export function RequestDetailPage() {
             )}
 
             {role === "CUSTOMER" && req.status === "RESOLVED" && (
-              <ConfirmFixCallout req={req} onClose={() => statusMut.mutate({ status: "CLOSED" })} onReopen={(note) => statusMut.mutate({ status: "IN_PROGRESS", note })} pending={pending} />
+              <ConfirmFixCallout req={req} onClose={() => void updateStatus({ status: "CLOSED" })} onReopen={(note) => void updateStatus({ status: "IN_PROGRESS", note })} pending={pending} />
             )}
 
             <Panel><PanelBody><JourneyRail request={req} role={role} /></PanelBody></Panel>
 
             {(role === "AGENT" || role === "ADMIN") && (
-              <StatusChangePanel request={req} role={role} pending={pending} onChangeStatus={(status, note) => statusMut.mutate({ status, note })} />
+              <StatusChangePanel request={req} role={role} pending={pending} onChangeStatus={(status, note) => void updateStatus({ status, note })} />
             )}
 
             {role === "ADMIN" && (
-              <AssignPanel request={req} staff={staffQuery.data ?? []} currentUserId={user!.id} pending={assignMut.isPending} error={assignError} onAssign={(a) => assignMut.mutate(a)} />
+              <AssignPanel request={req} staff={staffQuery.data ?? []} currentUserId={user!.id} pending={assignMut.isLoading} error={assignError} onAssign={(a) => void updateAssignee(a)} />
             )}
 
             <Panel>
@@ -169,7 +178,7 @@ export function RequestDetailPage() {
               <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-ink">{req.description}</p>
             </PanelBody></Panel>
             {role === "CUSTOMER" && req.status === "OPEN" && (
-              <CustomerCancel onConfirm={(reason) => statusMut.mutate({ status: "CANCELLED", note: reason || undefined })} pending={pending} />
+              <CustomerCancel onConfirm={(reason) => void updateStatus({ status: "CANCELLED", note: reason || undefined })} pending={pending} />
             )}
           </div>
         </div>

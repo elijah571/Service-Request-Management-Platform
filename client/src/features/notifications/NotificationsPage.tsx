@@ -1,7 +1,8 @@
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { notificationsApi } from "../../api/endpoints/notifications";
-import { queryKeys } from "../../api/queryKeys";
+import {
+  useGetNotificationsQuery,
+  useMarkNotificationsReadMutation,
+} from "../../api/rtkApi";
 import type { AppNotification } from "../../api/types";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Pagination } from "../../components/Pagination";
@@ -14,29 +15,18 @@ const PAGE_SIZE = 20;
 
 export function NotificationsPage() {
   const [params, setParams] = useSearchParams();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const page = Math.max(1, Number(params.get("page")) || 1);
 
-  const query = useQuery({
-    queryKey: [...queryKeys.notifications, page],
-    queryFn: () => notificationsApi.list({ page, pageSize: PAGE_SIZE }),
-  });
-
-  const markRead = useMutation({
-    mutationFn: notificationsApi.markRead,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.notifications });
-      void qc.invalidateQueries({ queryKey: queryKeys.notificationsUnread });
-    },
-  });
+  const query = useGetNotificationsQuery({ page, pageSize: PAGE_SIZE });
+  const [markRead, markReadState] = useMarkNotificationsReadMutation();
 
   const items = query.data?.data ?? [];
   const meta = query.data?.meta;
   const unread = meta?.unreadCount ?? 0;
 
   function open(n: AppNotification) {
-    if (!n.read) markRead.mutate({ ids: [n.id] });
+    if (!n.read) void markRead({ ids: [n.id] });
     if (n.requestId) navigate(`/requests/${n.requestId}`);
   }
 
@@ -53,8 +43,8 @@ export function NotificationsPage() {
         right={
           unread > 0 ? (
             <button
-              onClick={() => markRead.mutate({ all: true })}
-              disabled={markRead.isPending}
+              onClick={() => void markRead({ all: true })}
+              disabled={markReadState.isLoading}
               className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-paper hover:text-ink disabled:opacity-50"
             >
               <Icon name="check-check" size={15} /> Mark all read

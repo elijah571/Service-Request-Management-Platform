@@ -8,8 +8,9 @@
 Customers, agents and admins need to know when a request they care about
 changes — a new request to triage, an assignment, a status move or a note. The
 platform already has SMTP wiring, but email is asynchronous, easy to miss, and
-needs templates and deliverability handling. The app is a modular monolith with
-React Query already on the client.
+needs templates and deliverability handling. The app is a modular monolith.
+The client used React Query when this decision was recorded and has since
+migrated to Redux Toolkit Query.
 
 ## Decision
 

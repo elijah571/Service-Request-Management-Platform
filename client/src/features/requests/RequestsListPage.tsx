@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { useQuery, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { requestsApi, type RequestFilters } from "../../api/endpoints/requests";
-import { usersApi } from "../../api/endpoints/users";
-import { queryKeys } from "../../api/queryKeys";
+import {
+  useGetCategoriesQuery,
+  useGetStaffQuery,
+  useListRequestsQuery,
+} from "../../api/rtkApi";
+import type { RequestFilters } from "../../api/endpoints/requests";
 import { useAuth } from "../../auth/AuthContext";
 import { useRequestFilters } from "./useRequestFilters";
-import { categoriesApi } from "../../api/endpoints/categories";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { Button } from "../../components/Button";
 import { Banner } from "../../components/Banner";
@@ -41,30 +42,31 @@ export function RequestsListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const query = useQuery({
-    queryKey: queryKeys.requests(filters),
-    queryFn: () => requestsApi.list(filters),
-    placeholderData: keepPreviousData,
-  });
+  const query = useListRequestsQuery(filters);
 
   useEffect(() => {
     const totalPages = query.data?.meta.totalPages;
     if (totalPages && filters.page! > totalPages) update({ page: totalPages }, false);
   }, [query.data?.meta.totalPages, filters.page, update]);
 
-  const staffQuery = useQuery({
-    queryKey: queryKeys.staff,
-    queryFn: usersApi.listStaff,
-    enabled: role === "ADMIN",
-  });
-
-  const customerCounts = useQueries({
-    queries: [
-      { queryKey: queryKeys.requests({ status: ACTIVE, pageSize: 1 }), queryFn: () => requestsApi.list({ status: ACTIVE, pageSize: 1 }), enabled: role === "CUSTOMER" },
-      { queryKey: queryKeys.requests({ status: DONE, pageSize: 1 }), queryFn: () => requestsApi.list({ status: DONE, pageSize: 1 }), enabled: role === "CUSTOMER" },
-      { queryKey: queryKeys.requests({ pageSize: 1 }), queryFn: () => requestsApi.list({ pageSize: 1 }), enabled: role === "CUSTOMER" },
-    ],
-  });
+  const staffQuery = useGetStaffQuery(undefined, { skip: role !== "ADMIN" });
+  const activeCount = useListRequestsQuery(
+    { status: ACTIVE, pageSize: 1 },
+    { skip: role !== "CUSTOMER" },
+  );
+  const doneCount = useListRequestsQuery(
+    { status: DONE, pageSize: 1 },
+    { skip: role !== "CUSTOMER" },
+  );
+  const allCount = useListRequestsQuery(
+    { pageSize: 1 },
+    { skip: role !== "CUSTOMER" },
+  );
+  const customerCounts = [
+    activeCount.data?.meta.total,
+    doneCount.data?.meta.total,
+    allCount.data?.meta.total,
+  ];
 
   const title = role === "CUSTOMER" ? "My requests" : role === "AGENT" ? "Assigned to me" : "All requests";
   const rows = query.data?.data ?? [];
@@ -83,7 +85,7 @@ export function RequestsListPage() {
         }
       />
       <PageBody>
-        {role === "CUSTOMER" && <CustomerControls filters={filters} update={update} search={search} setSearch={setSearch} rows={rows} counts={customerCounts.map((q) => q.data?.meta.total)} />}
+        {role === "CUSTOMER" && <CustomerControls filters={filters} update={update} search={search} setSearch={setSearch} rows={rows} counts={customerCounts} />}
         {role !== "CUSTOMER" && (
           <StaffControls
             filters={filters}
@@ -164,7 +166,7 @@ function StaffControls({ filters, update, search, setSearch, isAdmin, staff }: {
   filters: RequestFilters; update: (p: Partial<RequestFilters>) => void; search: string; setSearch: (s: string) => void;
   isAdmin: boolean; staff: { id: string; name: string; pendingCount: number }[];
 }) {
-  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: categoriesApi.list });
+  const categories = useGetCategoriesQuery();
   const sortValue = `${filters.sortBy}:${filters.sortOrder}`;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">

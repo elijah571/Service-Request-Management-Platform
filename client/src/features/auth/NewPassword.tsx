@@ -6,7 +6,7 @@ import { AuthLayout } from "./AuthLayout";
 import { PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
-import { authApi } from "../../api/endpoints/auth";
+import { useResetPasswordMutation } from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 
 const schema = z
@@ -22,6 +22,7 @@ export function NewPassword() {
   const location = useLocation();
   const resetToken = (location.state as { resetToken?: string } | null)?.resetToken;
   const { register, handleSubmit, watch, formState } = useForm<Form>({ resolver: zodResolver(schema) });
+  const [resetPassword, resetMutation] = useResetPasswordMutation();
   const password = watch("password") ?? "";
   const confirm = watch("confirm") ?? "";
 
@@ -29,7 +30,7 @@ export function NewPassword() {
 
   async function onSubmit(values: Form) {
     try {
-      await authApi.resetPassword({ resetToken: resetToken!, password: values.password });
+      await resetPassword({ resetToken: resetToken!, password: values.password }).unwrap();
       navigate("/login?reason=reset", { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === "RESET_TOKEN_INVALID")
@@ -47,7 +48,7 @@ export function NewPassword() {
           <PasswordField label="Confirm new password" autoComplete="new-password" error={formState.errors.confirm?.message} {...register("confirm")} />
           <PasswordChecklist password={password} confirm={confirm} showMatch />
         </div>
-        <Button type="submit" size="block" loading={formState.isSubmitting}>{formState.isSubmitting ? "Resetting…" : "Reset password"}</Button>
+        <Button type="submit" size="block" loading={resetMutation.isLoading}>{resetMutation.isLoading ? "Resetting…" : "Reset password"}</Button>
       </form>
     </AuthLayout>
   );

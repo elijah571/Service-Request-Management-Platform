@@ -4,7 +4,7 @@
 |---|---|
 | **Author** | Elijah Peter |
 | **Status** | Living document, kept in sync with the code |
-| **Last updated** | 17 December 2026 |
+| **Last updated** | 18 December 2026 |
 
 ---
 
@@ -124,7 +124,7 @@ The browser talks to one origin only: the Vercel domain. Vercel serves the SPA f
 
 | Layer | Choice | Reason |
 |---|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query | Fast builds, typed code, server-state caching handled by a proven library |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Redux Toolkit Query | Typed UI, shared Redux store and server-state caching with tag-based invalidation |
 | API | Node.js 22, Express 5, TypeScript (strict) | Small and explicit; Express 5 forwards async errors to the error handler |
 | Validation | Zod | One schema gives both runtime validation and TypeScript types |
 | Database | PostgreSQL 16 | Relational data, transactions, constraints, trigram search indexes |
@@ -755,7 +755,7 @@ Tests reset their tables before each run, so they do not depend on each other. S
   - Customers: My requests, New request, and Request detail (with cancel, reopen and confirm).
   - Agents: My dashboard, My assigned requests, and Request detail with status controls.
   - Admins: Dashboard, All requests, Request detail with assign and status controls, and Team (list and add agents). Route guards only improve the experience; the API makes every access decision.
-- **Server state** is managed with TanStack Query: caching, loading and error states, and refetching after changes.
+- **Server state** is managed with Redux Toolkit Query: generated query and mutation hooks, caching, loading and error states, polling, and tag-based refetching after changes.
 - **The API client** calls `/api` on the same origin, so cookies travel automatically and no code touches a token. On `401` it calls `/auth/refresh` once (one refresh at a time across tabs, using the Web Locks API) and retries the original call. If the refresh fails, it goes to the login page. It turns API errors into readable messages and shows "This request was changed by someone else. Reload to see the latest." on `409 VERSION_CONFLICT`.
 - **On page load**, the app calls `GET /auth/me` to find out whether the user is signed in.
 - **Forms** apply the same rules as the API (required fields, lengths) for fast feedback. The API still validates everything.

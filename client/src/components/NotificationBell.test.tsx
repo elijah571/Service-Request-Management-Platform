@@ -51,7 +51,6 @@ describe("NotificationBell", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /notifications/i }));
     await user.click(await screen.findByRole("button", { name: /mark all read/i }));
-    // React Query v5 passes a mutation-context object as the 2nd arg.
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith({ all: true }, expect.anything()));
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith({ all: true }));
   });
 });

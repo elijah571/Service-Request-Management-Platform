@@ -7,7 +7,7 @@ import { Brand } from "./Brand";
 import { TextField, PasswordField } from "../../components/form";
 import { Button } from "../../components/Button";
 import { PasswordChecklist } from "./PasswordChecklist";
-import { authApi } from "../../api/endpoints/auth";
+import { useRegisterMutation } from "../../api/rtkApi";
 import { ApiError } from "../../api/client";
 
 const schema = z.object({
@@ -20,11 +20,12 @@ type Form = z.infer<typeof schema>;
 export function Register() {
   const navigate = useNavigate();
   const { register, handleSubmit, watch, setError, formState } = useForm<Form>({ resolver: zodResolver(schema) });
+  const [registerCustomer, registerMutation] = useRegisterMutation();
   const password = watch("password") ?? "";
 
   async function onSubmit(values: Form) {
     try {
-      const res = await authApi.register(values);
+      const res = await registerCustomer(values).unwrap();
       navigate("/verify-email", { state: { email: res.email } });
     } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_TAKEN")
@@ -50,8 +51,8 @@ export function Register() {
           <PasswordField label="Password" autoComplete="new-password" error={formState.errors.password?.message} {...register("password")} />
           <PasswordChecklist password={password} />
         </div>
-        <Button type="submit" size="block" loading={formState.isSubmitting}>
-          {formState.isSubmitting ? "Creating account…" : "Create account"}
+        <Button type="submit" size="block" loading={registerMutation.isLoading}>
+          {registerMutation.isLoading ? "Creating account…" : "Create account"}
         </Button>
       </form>
 

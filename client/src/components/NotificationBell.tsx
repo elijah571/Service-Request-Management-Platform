@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useGetNotificationsQuery,
+  useGetUnreadCountQuery,
+  useMarkNotificationsReadMutation,
+} from "../api/rtkApi";
 import * as Popover from "@radix-ui/react-popover";
-import { notificationsApi } from "../api/endpoints/notifications";
-import { queryKeys } from "../api/queryKeys";
 import type { AppNotification } from "../api/types";
 import { formatRelative } from "../lib/format";
 import { cn } from "../lib/cn";
@@ -14,32 +16,21 @@ const POLL_MS = 30_000;
 
 export function NotificationBell({ onDark }: { onDark?: boolean }) {
   const [open, setOpen] = useState(false);
-  const qc = useQueryClient();
   const navigate = useNavigate();
 
-  const unread = useQuery({
-    queryKey: queryKeys.notificationsUnread,
-    queryFn: notificationsApi.unreadCount,
-    refetchInterval: POLL_MS,
+  const unread = useGetUnreadCountQuery(undefined, {
+    pollingInterval: POLL_MS,
   });
   const count = unread.data?.count ?? 0;
 
-  const list = useQuery({
-    queryKey: queryKeys.notifications,
-    queryFn: () => notificationsApi.list({ pageSize: 10 }),
-    enabled: open,
-  });
-
-  const markRead = useMutation({
-    mutationFn: notificationsApi.markRead,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.notifications });
-      void qc.invalidateQueries({ queryKey: queryKeys.notificationsUnread });
-    },
-  });
+  const list = useGetNotificationsQuery(
+    { pageSize: 10 },
+    { skip: !open },
+  );
+  const [markRead, markReadState] = useMarkNotificationsReadMutation();
 
   function openItem(n: AppNotification) {
-    if (!n.read) markRead.mutate({ ids: [n.id] });
+    if (!n.read) void markRead({ ids: [n.id] });
     setOpen(false);
     if (n.requestId) navigate(`/requests/${n.requestId}`);
   }
@@ -74,8 +65,8 @@ export function NotificationBell({ onDark }: { onDark?: boolean }) {
             <span className="text-[13.5px] font-semibold text-ink">Notifications</span>
             {count > 0 && (
               <button
-                onClick={() => markRead.mutate({ all: true })}
-                disabled={markRead.isPending}
+                onClick={() => void markRead({ all: true })}
+                disabled={markReadState.isLoading}
                 className="flex items-center gap-1 text-[12.5px] text-ink-2 hover:text-ink disabled:opacity-50"
               >
                 <Icon name="check-check" size={14} /> Mark all read

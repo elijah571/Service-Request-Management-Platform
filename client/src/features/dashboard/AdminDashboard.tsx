@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { dashboardApi } from "../../api/endpoints/dashboard";
-import { requestsApi, type RequestFilters } from "../../api/endpoints/requests";
-import { usersApi } from "../../api/endpoints/users";
-import { queryKeys } from "../../api/queryKeys";
-import { queryClient } from "../../app/queryClient";
+import {
+  useChangeRequestAssigneeMutation,
+  useGetStaffQuery,
+  useGetSummaryQuery,
+  useListRequestsQuery,
+} from "../../api/rtkApi";
+import type { RequestFilters } from "../../api/endpoints/requests";
 import { PageHeader, PageBody } from "../../components/PageHeader";
 import { LedgerStrip } from "../../components/LedgerStrip";
 import { Panel, PanelHeader, PanelBody } from "../../components/Panel";
@@ -23,12 +24,12 @@ const UNASSIGNED_LINK = "/requests?assigneeId=unassigned&status=OPEN,IN_PROGRESS
 
 export function AdminDashboard() {
   const navigate = useNavigate();
-  const summary = useQuery({ queryKey: queryKeys.summary, queryFn: dashboardApi.summary });
-  const staff = useQuery({ queryKey: queryKeys.staff, queryFn: usersApi.listStaff });
+  const summary = useGetSummaryQuery();
+  const staff = useGetStaffQuery();
   const unassignedFilters: RequestFilters = { assigneeId: "unassigned", status: ["OPEN", "IN_PROGRESS", "ON_HOLD"], sortBy: "priority", sortOrder: "desc", pageSize: 4 };
-  const unassigned = useQuery({ queryKey: queryKeys.requests(unassignedFilters), queryFn: () => requestsApi.list(unassignedFilters) });
+  const unassigned = useListRequestsQuery(unassignedFilters);
   const recentFilters: RequestFilters = { sortBy: "updatedAt", sortOrder: "desc", pageSize: 5 };
-  const recent = useQuery({ queryKey: queryKeys.requests(recentFilters), queryFn: () => requestsApi.list(recentFilters) });
+  const recent = useListRequestsQuery(recentFilters);
   const [search, setSearch] = useState("");
 
   const s = summary.data;
@@ -89,16 +90,18 @@ export function AdminDashboard() {
 
 function InlineAssign({ request, staff }: { request: ServiceRequest; staff: StaffMember[] }) {
   const toast = useToast();
-  const mut = useMutation({
-    mutationFn: (assigneeId: string) => requestsApi.changeAssignee(request.id, { assigneeId, version: request.version }),
-    onSuccess: (r) => {
+  const [changeAssignee] = useChangeRequestAssigneeMutation();
+  async function assign(assigneeId: string) {
+    try {
+      const r = await changeAssignee({
+        id: request.id,
+        body: { assigneeId, version: request.version },
+      }).unwrap();
       toast({ message: `Assigned to ${r.assignee?.name}` });
-      queryClient.invalidateQueries({ queryKey: ["requests"] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.summary });
-      queryClient.invalidateQueries({ queryKey: queryKeys.staff });
-    },
-    onError: () => toast({ message: "Couldn't assign. Reload and try again.", tone: "error" }),
-  });
+    } catch {
+      toast({ message: "Couldn't assign. Reload and try again.", tone: "error" });
+    }
+  }
   const agents = staff.filter((x) => x.role === "AGENT").sort((a, b) => a.pendingCount - b.pendingCount);
   return (
     <Menu.Root>
@@ -107,7 +110,7 @@ function InlineAssign({ request, staff }: { request: ServiceRequest; staff: Staf
         <Menu.Content align="end" sideOffset={6} className="z-50 w-56 rounded-[9px] border border-line bg-surface p-1.5 shadow-[0_14px_32px_rgba(21,48,42,0.16)]">
           <div className="px-2.5 pb-1 pt-1 text-[12px] text-ink-3">Agents, fewest pending first</div>
           {agents.map((a) => (
-            <Menu.Item key={a.id} onSelect={() => mut.mutate(a.id)} className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-[13.5px] text-ink outline-none data-[highlighted]:bg-paper">
+            <Menu.Item key={a.id} onSelect={() => void assign(a.id)} className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-[13.5px] text-ink outline-none data-[highlighted]:bg-paper">
               {a.name} <span className="text-[12px] text-ink-2">{a.pendingCount} pending</span>
             </Menu.Item>
           ))}

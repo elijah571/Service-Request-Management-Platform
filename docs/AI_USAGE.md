@@ -107,6 +107,13 @@ surface the SPA uses, so the frontend can run against the real API (set
   `prisma migrate dev` reports it as drift, so generated migrations are hand-edited to
   drop the spurious `DROP INDEX` lines.
 
+## Phase 11 — Client API state (reviewed)
+- Migrated client API queries and mutations to Redux Toolkit Query hooks,
+  including authentication/account flows, request workflows, dashboards,
+  categories, team management, and notifications.
+- Added tag-based cache invalidation and a per-test Redux store, removed the
+  React Query dependency, and updated the architecture notes.
+
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures
   in CI. Same algorithm and cost factor; swap back if a native build is wanted.
