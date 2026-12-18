@@ -17,6 +17,7 @@ credentials or a running external service are identified as operational work.
 | P7 | Role-scoped dashboard with zero counts | Grouped status counts, scope per user role | `dashboard.test.ts` |
 | P8 | Maintain request categories | Lookup table, migration preserves existing enum values, admin create/activate controls | `GET/POST /api/v1/categories`, `PATCH /api/v1/categories/:id`; OpenAPI and API collection |
 | P9 | Web experience for each role | React SPA pages for auth, requests, dashboards, team and account | Client build; focused RTL tests under `client/src` |
+| P10 | In-app notifications on request activity | `modules/notifications`; emitted on new request (admins), assignment (agent) and status/note changes (customer); bell + badge and a notifications page in the SPA | `server/tests/integration/notifications.test.ts`, `client/src/components/NotificationBell.test.tsx` |
 
 ## Permission matrix
 

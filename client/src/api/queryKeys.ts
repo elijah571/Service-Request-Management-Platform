@@ -7,4 +7,6 @@ export const queryKeys = {
   summary: ["summary"] as const,
   staff: ["staff"] as const,
   categories: ["categories"] as const,
+  notifications: ["notifications"] as const,
+  notificationsUnread: ["notifications", "unread-count"] as const,
 };

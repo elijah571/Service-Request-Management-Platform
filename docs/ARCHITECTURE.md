@@ -72,6 +72,7 @@ These are planned in [Future improvements](#17-future-improvements).
 | Customers track progress | Request detail returns the full timeline | `GET /api/v1/requests/:id` |
 | Dashboard: total, by status, pending, resolved | One grouped query, scoped by role | `GET /api/v1/dashboard/summary` |
 | Search and filtering | Text search, filters, sorting, pagination | `GET /api/v1/requests` |
+| Notifications | In-app feed created on new request, assignment and status/note changes; bell with unread badge | `modules/notifications`, `notifications` table |
 | Validation and error handling | Zod schemas, one error format, central error handler | `middleware/validate.ts`, `middleware/errorHandler.ts` |
 | Testing | Unit tests for rules; integration tests against real PostgreSQL; CI | `server/tests`, GitHub Actions |
 | Documentation | README, this document, OpenAPI at `/api/docs`, testing guide, AI usage note | `docs/` |
@@ -191,10 +192,15 @@ service-request-management-platform/
     │   │   │   ├── requests.service.ts
     │   │   │   ├── requests.schemas.ts
     │   │   │   └── requests.policy.ts   # transition rules (pure functions)
-    │   │   └── dashboard/
-    │   │       ├── dashboard.routes.ts
-    │   │       ├── dashboard.controller.ts
-    │   │       └── dashboard.service.ts
+    │   │   ├── dashboard/
+    │   │   │   ├── dashboard.routes.ts
+    │   │   │   ├── dashboard.controller.ts
+    │   │   │   └── dashboard.service.ts
+    │   │   └── notifications/       # in-app notification feed + event emitters
+    │   │       ├── notifications.routes.ts
+    │   │       ├── notifications.controller.ts
+    │   │       ├── notifications.service.ts
+    │   │       └── notifications.schemas.ts
     │   ├── utils/
     │   │   ├── AppError.ts
     │   │   └── pagination.ts
@@ -258,6 +264,8 @@ erDiagram
     SERVICE_REQUESTS ||--o{ REQUEST_EVENTS : "has timeline"
     USERS ||--o{ REQUEST_EVENTS : performs
     USERS ||--o{ REFRESH_TOKENS : "has sessions"
+    USERS ||--o{ NOTIFICATIONS : receives
+    SERVICE_REQUESTS |o--o{ NOTIFICATIONS : "referenced by"
 
     USERS {
         uuid id PK
@@ -314,10 +322,21 @@ erDiagram
         uuid id PK
         uuid user_id FK
         uuid family_id "one per sign-in"
-        char token_hash UK "SHA-256, raw token never stored"
+        char token_hash UK "keyed HMAC-SHA256, raw token never stored"
         uuid replaced_by_id FK "nullable"
-        timestamptz expires_at
+        timestamptz expires_at "sliding per-token"
+        timestamptz family_expires_at "nullable, absolute family cap"
         timestamptz revoked_at "nullable"
+        timestamptz created_at
+    }
+
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK "recipient"
+        notification_type type "NEW_REQUEST, REQUEST_ASSIGNED, STATUS_CHANGED, NOTE_ADDED"
+        varchar message "denormalised, max 255"
+        uuid request_id FK "nullable, deep-link"
+        timestamptz read_at "nullable"
         timestamptz created_at
     }
 ```
@@ -342,7 +361,8 @@ new submissions.
 - **Optimistic locking.** `version` increases by one on every change. An update succeeds only if the client sends the version it last saw.
 - **Idempotency.** A unique constraint on `(customer_id, idempotency_key)` stops concurrent retries from creating duplicate requests. The transaction commits the request, its creation event and a SHA-256 fingerprint of the validated payload together. Replays with the same body return the original request; reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
 - **Consistent list reads.** A list page and its total count are read in one repeatable-read transaction so concurrent writes cannot make the rows disagree with the pagination metadata.
-- **Refresh tokens are stored hashed** (SHA-256), like passwords, so a database leak does not leak live sessions. Each sign-in starts a token *family*. Every refresh replaces the token and records `replaced_by_id`, which makes reuse detectable.
+- **Refresh tokens are stored as a keyed hash** (HMAC-SHA256 with the server secret), so a database leak alone cannot verify or reverse a token. Each sign-in starts a token *family*. Every refresh replaces the token and records `replaced_by_id`, which makes reuse detectable; `family_expires_at` is an absolute ceiling, carried forward unchanged on each rotation, that bounds how long a stolen family can be renewed.
+- **Notifications are denormalised and emitted after commit.** The recipient's message is stored as plain text at creation time, so the feed renders without joins. Emission happens after the triggering transaction commits and never throws into the request path — a notification failure can't roll back or 500 the action that caused it.
 - **Timestamps** are `timestamptz`, stored in UTC. The client shows them in the user's time zone.
 - **Enums** are database types, so the database itself rejects invalid values.
 - **No hard deletes** of requests or events. Foreign keys use `RESTRICT`, so history can never be orphaned.
@@ -365,6 +385,8 @@ new submissions.
 | `request_events(request_id, created_at)` | Timeline for one request |
 | `refresh_tokens(token_hash)` unique | Finding the token on every refresh |
 | `refresh_tokens(family_id)` | Revoking a whole session on reuse or logout |
+| `notifications(user_id, created_at DESC)` | A user's notification feed, newest first |
+| `notifications(user_id, read_at)` | Unread-count badge poll and `?unread=true` filter |
 
 Indexes exist only for known query patterns, because each index slows down writes. More are added when slow-query data shows a need.
 
@@ -482,6 +504,9 @@ These are written down so everyone means the same thing by "resolved".
 | PATCH | `/api/v1/requests/:id/status` | Owner, assignee or admin, per the rules | Change status: `{ status, note?, version }` |
 | PATCH | `/api/v1/requests/:id/assignee` | Admin | Assign or unassign: `{ assigneeId or null, version }` |
 | GET | `/api/v1/dashboard/summary` | Signed in | Counts, scoped by role |
+| GET | `/api/v1/notifications` | Signed in | Own notification feed (paginated); `meta.unreadCount` included; `?unread=true` filters |
+| GET | `/api/v1/notifications/unread-count` | Signed in | Unread count only (lightweight badge poll) |
+| PATCH | `/api/v1/notifications/read` | Signed in | Mark read: `{ ids: [...] }` or `{ all: true }` |
 
 **List filters:** `q` (searches title and description), `status` (comma-separated), `priority`, `categoryId` (a category UUID) and `assigneeId` (a user ID or `unassigned`), plus pagination and sorting.
 
@@ -581,9 +606,9 @@ Tokens are kept where JavaScript cannot reach them. Even if an attacker manages 
 | Cookie | Contents | Lifetime | Flags | Sent to |
 |---|---|---|---|---|
 | `srm_access` | Signed JWT with one claim, `sub` (the user ID) | 15 minutes | `HttpOnly`, `Secure`, `SameSite=Strict` | All `/api` routes |
-| `srm_refresh` | Random 256-bit opaque token; only its SHA-256 hash is stored | 7 days | `HttpOnly`, `Secure`, `SameSite=Strict` | Only `/api/v1/auth` (refresh and logout) |
+| `srm_refresh` | Random 256-bit opaque token; only a keyed HMAC-SHA256 of it is stored | 7 days sliding, 30 days absolute | `HttpOnly`, `Secure`, `SameSite=Strict` | Only `/api/v1/auth` (refresh and logout) |
 
-The refresh cookie's path is narrow, so the long-lived token travels on as few requests as possible.
+The refresh cookie's path is narrow, so the long-lived token travels on as few requests as possible. Each refresh rotates the token (single-use); replaying a superseded token is treated as theft and revokes the whole family. A family also has a hard absolute lifetime (`REFRESH_TOKEN_ABSOLUTE_TTL_DAYS`, default 30) so a stolen family cannot be renewed indefinitely, and every refresh failure returns the same opaque `401` so token state cannot be probed.
 
 ```mermaid
 sequenceDiagram
@@ -756,7 +781,8 @@ flowchart LR
 | `REDIS_URL` | API | Redis URL; required with TLS (`rediss://`) in production for cache and shared rate limits |
 | `JWT_SECRET` | API | Access-token signing key (at least 32 characters) |
 | `ACCESS_TOKEN_TTL` | API | Access-token lifetime (default `15m`) |
-| `REFRESH_TOKEN_TTL_DAYS` | API | Refresh-token lifetime in days (default `7`) |
+| `REFRESH_TOKEN_TTL_DAYS` | API | Sliding refresh-token lifetime in days (default `7`) |
+| `REFRESH_TOKEN_ABSOLUTE_TTL_DAYS` | API | Absolute ceiling for a token family, sign-in to forced re-login (default `30`; must be ≥ `REFRESH_TOKEN_TTL_DAYS`) |
 | `CORS_ORIGIN` | API | Allowed frontend origins, comma-separated; also used by the Origin check |
 | `TRUST_PROXY` | API | Number of proxies in front of the API (2 in production: Vercel and Render) |
 | `GLOBAL_RATE_LIMIT_MAX` | API | Maximum requests per IP per rate-limit window (default `300`) |

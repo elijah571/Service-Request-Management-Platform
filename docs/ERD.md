@@ -16,6 +16,8 @@ erDiagram
     REFRESH_TOKEN o|--o| REFRESH_TOKEN : replaced_by
     USER ||--o{ VERIFICATION_CODE : receives
     USER o|--o{ REQUEST_CATEGORY : creates
+    USER ||--o{ NOTIFICATION : receives
+    SERVICE_REQUEST o|--o{ NOTIFICATION : referenced_by
 
     USER {
         uuid id PK
@@ -64,6 +66,7 @@ erDiagram
         string token_hash UK
         uuid replaced_by_id FK
         datetime expires_at
+        datetime family_expires_at
         datetime revoked_at
     }
     VERIFICATION_CODE {
@@ -74,6 +77,15 @@ erDiagram
         int attempts
         datetime expires_at
         datetime consumed_at
+    }
+    NOTIFICATION {
+        uuid id PK
+        uuid user_id FK
+        enum type
+        string message
+        uuid request_id FK
+        datetime read_at
+        datetime created_at
     }
 ```
 

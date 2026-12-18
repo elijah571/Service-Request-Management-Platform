@@ -31,6 +31,8 @@ import {
   User,
   Mail,
   Lock,
+  Bell,
+  CheckCheck,
   type LucideProps,
 } from "lucide-react";
 
@@ -69,6 +71,8 @@ const REGISTRY: Record<string, React.ComponentType<LucideProps>> = {
   user: User,
   mail: Mail,
   lock: Lock,
+  bell: Bell,
+  "check-check": CheckCheck,
 };
 
 export function Icon({

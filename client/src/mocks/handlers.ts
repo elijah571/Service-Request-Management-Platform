@@ -10,6 +10,7 @@ import {
   users,
   requests,
   categories,
+  notifications,
   summaryOf,
   pendingCount,
   findUserByEmail,
@@ -342,6 +343,41 @@ export const handlers = [
     };
     users.push(agent);
     return data({ id: agent.id, name: agent.name, email: agent.email, role: agent.role, pendingCount: 0, createdAt: agent.createdAt }, 201);
+  }),
+
+  // ---- Notifications ----
+  http.get(`${B}/notifications`, ({ request }) => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    const url = new URL(request.url);
+    const unreadOnly = url.searchParams.get("unread") === "true";
+    const mine = notifications.filter((n) => n.userId === u.id);
+    const shown = unreadOnly ? mine.filter((n) => !n.read) : mine;
+    return HttpResponse.json({
+      data: shown.map(({ userId: _uid, ...rest }) => rest),
+      meta: {
+        page: 1, pageSize: 20, total: shown.length, totalPages: shown.length ? 1 : 0,
+        unreadCount: mine.filter((n) => !n.read).length,
+      },
+    });
+  }),
+
+  http.get(`${B}/notifications/unread-count`, () => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    return data({ count: notifications.filter((n) => n.userId === u.id && !n.read).length });
+  }),
+
+  http.patch(`${B}/notifications/read`, async ({ request }) => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    const body = (await request.json()) as { all?: true; ids?: string[] };
+    let updated = 0;
+    for (const n of notifications) {
+      if (n.userId !== u.id || n.read) continue;
+      if (body.all || body.ids?.includes(n.id)) { n.read = true; updated += 1; }
+    }
+    return data({ updated });
   }),
 ];
 

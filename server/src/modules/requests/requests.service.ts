@@ -13,6 +13,7 @@ import {
   serializeRequest,
   serializeEvent,
 } from "./requests.serialize";
+import * as notifications from "../notifications/notifications.service";
 import type {
   CreateRequestInput,
   ListRequestsQuery,
@@ -72,6 +73,8 @@ export async function createRequest(args: {
       return request;
     });
     await invalidateRequestCaches();
+    // Fire-and-forget: a notification failure must not fail the request create.
+    await notifications.notifyNewRequest(created);
     return { request: serializeRequest(created), replayed: false };
   } catch (err) {
     // Concurrent duplicate: the unique (customer, key) lost the race → replay.
@@ -230,6 +233,12 @@ export async function changeStatus(args: {
   });
 
   await invalidateRequestCaches();
+  await notifications.notifyStatusChange({
+    request,
+    toStatus: input.status,
+    note: input.note,
+    actorId: user.id,
+  });
   return reload(request.id);
 }
 
@@ -296,6 +305,12 @@ export async function changeAssignee(args: {
   });
 
   await invalidateRequestCaches();
+  await notifications.notifyAssignment({
+    request,
+    previousAssigneeId: request.assigneeId,
+    newAssigneeId: input.assigneeId,
+    actorId: user.id,
+  });
   return reload(request.id);
 }
 

@@ -88,3 +88,30 @@ export interface Paginated<T> {
   data: T[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
+
+export type NotificationType =
+  | "NEW_REQUEST"
+  | "REQUEST_ASSIGNED"
+  | "STATUS_CHANGED"
+  | "NOTE_ADDED";
+
+// Named AppNotification to avoid clashing with the DOM `Notification` type.
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  message: string;
+  requestId: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  data: AppNotification[];
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+    unreadCount: number;
+  };
+}

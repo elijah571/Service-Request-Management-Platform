@@ -6,6 +6,7 @@ import { navItemsFor } from "./navItems";
 import { Brand } from "../features/auth/Brand";
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
+import { NotificationBell } from "../components/NotificationBell";
 import { dashboardApi } from "../api/endpoints/dashboard";
 import { queryKeys } from "../api/queryKeys";
 import { cn } from "../lib/cn";
@@ -69,6 +70,8 @@ export function AppShell() {
       {/* Mobile header */}
       <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden">
         <Brand />
+        <div className="flex items-center gap-1">
+        <NotificationBell />
         <Menu.Root>
           <Menu.Trigger asChild>
             <button aria-label="Menu" className="rounded-md p-2 text-ink"><Icon name="list" size={20} /></button>
@@ -88,11 +91,15 @@ export function AppShell() {
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
+        </div>
       </header>
 
       {/* Desktop rail */}
       <aside className="hidden flex-col bg-ink p-3 pt-4 md:flex">
-        <div className="px-1"><Brand onDark /></div>
+        <div className="flex items-center justify-between gap-1 px-1">
+          <Brand onDark />
+          <NotificationBell onDark />
+        </div>
         <nav className="mt-6 flex flex-1 flex-col gap-1">{items.map((i) => link(i.to, i.label, i.icon, i.badge))}</nav>
         <div className="border-t border-white/10 pt-2"><AccountMenu onDark /></div>
       </aside>

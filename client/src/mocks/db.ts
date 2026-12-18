@@ -7,6 +7,7 @@ import type {
   ServiceRequest,
   RequestEvent,
   UserSummary,
+  NotificationType,
 } from "../api/types";
 
 export const MOCK_PASSWORD = "Password123!";
@@ -175,5 +176,17 @@ export function findUserByEmail(email: string): MockUser | undefined {
 export function findUserById(id: string): MockUser | undefined {
   return users.find((u) => u.id === id);
 }
+
+// In-app notifications, keyed by recipient. Empty by default; tests seed as needed.
+export interface MockNotification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  message: string;
+  requestId: string | null;
+  read: boolean;
+  createdAt: string;
+}
+export const notifications: MockNotification[] = [];
 
 export type { MockUser };
