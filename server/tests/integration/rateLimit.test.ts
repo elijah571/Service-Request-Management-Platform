@@ -8,7 +8,7 @@ import { errorHandler } from "../../src/middleware/errorHandler";
 // affecting the shared limiter used by the real auth routes.
 function appWithLimit(max: number) {
   const app = express();
-  app.post("/try", createRateLimiter(max), (_req, res) => {
+  app.post("/try", createRateLimiter(max, "test:rate-limit:"), (_req, res) => {
     res.json({ data: "ok" });
   });
   app.use(errorHandler);
