@@ -35,7 +35,11 @@ const demoRequests = [
 ] as const;
 
 async function main() {
-  if (env.NODE_ENV === "production") throw new Error("Demo seed is disabled in production");
+  // Demo data is blocked in production by default to prevent accidental seeding.
+  // Set SEED_ALLOW_DEMO=true to seed it intentionally (e.g. a review/demo env).
+  if (env.NODE_ENV === "production" && process.env.SEED_ALLOW_DEMO !== "true") {
+    throw new Error("Demo seed is disabled in production (set SEED_ALLOW_DEMO=true to override)");
+  }
 
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const users = new Map<string, string>();
