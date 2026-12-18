@@ -17,9 +17,20 @@ The course submission artifacts are linked here for review:
 [`architecture decisions`](docs/decisions/), [`deployment runbook`](docs/DEPLOYMENT.md), [`testing guide`](docs/TESTING.md),
 and [`AI usage disclosure`](docs/AI_USAGE.md).
 
-- **Stack:** Node 22+, Express 5, TypeScript (strict), PostgreSQL 16, Prisma 7,
-  Zod, bcryptjs, JWT (HS256), Redis, pino, Helmet, Vitest + Supertest, OpenAPI/Swagger.
-- **API docs:** Swagger UI at `/api/docs`, raw spec at `/api/openapi.json`.
+- **Backend:** Node 22+, Express 5, TypeScript (strict), PostgreSQL 16, Prisma 7,
+  Zod, bcryptjs, JWT (HS256) in httpOnly cookies with rotating refresh tokens,
+  Redis, nodemailer (SMTP), pino, Helmet, Vitest + Supertest, OpenAPI/Swagger.
+- **Frontend:** React 19, TypeScript, Vite, **Redux Toolkit + RTK Query**,
+  React Router 7, Tailwind CSS v4, react-hook-form + Zod, Vitest + Testing
+  Library + MSW.
+- **Features:** email + password auth with email verification and password reset
+  (emailed 6-digit codes, branded HTML emails), three roles (Customer, Agent,
+  Admin), full service-request lifecycle with an append-only timeline, assignment,
+  optimistic-concurrency updates, idempotent submission, role-scoped dashboards,
+  search / filter / sort / pagination, managed categories, and in-app
+  notifications (bell + unread badge and a notifications page).
+- **API docs:** Swagger UI at `/api/docs`, raw spec at `/api/openapi.json`,
+  Postman collection in [`docs/`](docs/Service-Request-Platform.postman_collection.json).
 
 ## Prerequisites
 
@@ -49,10 +60,11 @@ cd server
 cp .env.example .env            # the defaults match docker-compose.yml
 npm install
 
-# 3. Create the schema and the first admin
+# 3. Create the schema and seed data
 npm run migrate:deploy          # apply migrations
 npm run prisma:generate         # generate the Prisma client
-npm run seed                    # create the admin from SEED_ADMIN_* in .env
+npm run seed                    # demo users + categories + sample requests + admin
+# (for a production-style setup, use `npm run seed:admin` to seed only the admin)
 
 # 4. Run the API (http://localhost:4000)
 npm run dev
@@ -107,7 +119,8 @@ missing or invalid. See [`server/.env.example`](server/.env.example).
 | `npm run typecheck` | Type-check without emitting |
 | `npm run migrate:dev` | Create/apply a migration in development |
 | `npm run migrate:deploy` | Apply migrations (production/CI) |
-| `npm run seed` | Create the first admin (idempotent) |
+| `npm run seed` | Seed the demo dataset — demo users, categories and sample requests — plus the configured admin (idempotent; blocked in production unless `SEED_ALLOW_DEMO=true`) |
+| `npm run seed:admin` | Create only the configured administrator (production-safe; never overwrites an existing account) |
 | `npm test` | Run unit + integration tests |
 
 ## Testing

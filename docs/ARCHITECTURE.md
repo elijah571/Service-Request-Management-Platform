@@ -755,7 +755,8 @@ Tests reset their tables before each run, so they do not depend on each other. S
   - Customers: My requests, New request, and Request detail (with cancel, reopen and confirm).
   - Agents: My dashboard, My assigned requests, and Request detail with status controls.
   - Admins: Dashboard, All requests, Request detail with assign and status controls, and Team (list and add agents). Route guards only improve the experience; the API makes every access decision.
-- **Server state** is managed with Redux Toolkit Query: generated query and mutation hooks, caching, loading and error states, polling, and tag-based refetching after changes.
+- **Notifications.** Every signed-in role has a header bell with an unread badge (polled) and a full notifications page; opening an item marks it read and deep-links to the request.
+- **Server state** is managed with Redux Toolkit Query: generated query and mutation hooks, caching, loading and error states, polling, and tag-based refetching after changes. The HTTP/refresh/envelope logic stays in a single fetch client that RTK Query wraps (see ADR-005).
 - **The API client** calls `/api` on the same origin, so cookies travel automatically and no code touches a token. On `401` it calls `/auth/refresh` once (one refresh at a time across tabs, using the Web Locks API) and retries the original call. If the refresh fails, it goes to the login page. It turns API errors into readable messages and shows "This request was changed by someone else. Reload to see the latest." on `409 VERSION_CONFLICT`.
 - **On page load**, the app calls `GET /auth/me` to find out whether the user is signed in.
 - **Forms** apply the same rules as the API (required fields, lengths) for fast feedback. The API still validates everything.
