@@ -62,14 +62,25 @@ async function main() {
   }
 
   const customerId = users.get("ngozi@okaforpharmacy.ng")!;
+  const categories = new Map<string, string>();
+  for (const name of ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"]) {
+    const category = await prisma.requestCategory.upsert({
+      where: { name },
+      update: { isActive: true },
+      create: { name },
+    });
+    categories.set(name, category.id);
+  }
+
   for (const spec of demoRequests) {
     const assigneeId = spec.assignee ? users.get(spec.assignee)! : null;
+    const categoryId = categories.get(spec.category)!;
     const createdAt = new Date(Date.now() - spec.days * 24 * 60 * 60 * 1000);
     const updatedAt = spec.status === "RESOLVED" ? new Date(createdAt.getTime() + 3 * 60 * 60 * 1000) : createdAt;
     const request = await prisma.serviceRequest.upsert({
       where: { referenceNo: spec.no },
-      update: { title: spec.title, description: spec.description, category: spec.category, priority: spec.priority, status: spec.status, customerId, assigneeId, latestNote: "note" in spec ? spec.note : null, resolvedAt: spec.status === "RESOLVED" ? updatedAt : null, updatedAt },
-      create: { referenceNo: spec.no, title: spec.title, description: spec.description, category: spec.category, priority: spec.priority, status: spec.status, customerId, assigneeId, latestNote: "note" in spec ? spec.note : null, resolvedAt: spec.status === "RESOLVED" ? updatedAt : null, createdAt, updatedAt },
+      update: { title: spec.title, description: spec.description, categoryId, priority: spec.priority, status: spec.status, customerId, assigneeId, latestNote: "note" in spec ? spec.note : null, resolvedAt: spec.status === "RESOLVED" ? updatedAt : null, updatedAt },
+      create: { referenceNo: spec.no, title: spec.title, description: spec.description, categoryId, priority: spec.priority, status: spec.status, customerId, assigneeId, latestNote: "note" in spec ? spec.note : null, resolvedAt: spec.status === "RESOLVED" ? updatedAt : null, createdAt, updatedAt },
     });
 
     await prisma.requestEvent.deleteMany({ where: { requestId: request.id } });

@@ -43,6 +43,15 @@ export const users: MockUser[] = [
   mkUser("u-tunde", "Tunde Bakare", "tunde.bakare@example.com", "ADMIN"),
 ];
 
+export const categories = ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"].map((name) => ({
+  id: name,
+  name,
+  description: null as string | null,
+  isActive: true,
+  createdAt: new Date(now).toISOString(),
+  updatedAt: new Date(now).toISOString(),
+}));
+
 export function summaryOf(u: MockUser | User): UserSummary {
   return { id: u.id, name: u.name, email: u.email, role: u.role };
 }
@@ -135,6 +144,7 @@ function buildRequest(s: Seed): ServiceRequest & { events: RequestEvent[] } {
     reference: `SR-${String(s.ref).padStart(5, "0")}`,
     title: s.title,
     description: s.description,
+    categoryId: s.category,
     category: s.category,
     priority: s.priority,
     status: s.status,

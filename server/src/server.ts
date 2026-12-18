@@ -2,11 +2,20 @@ import { buildApp } from "./app";
 import { env } from "./config/env";
 import { prisma } from "./lib/prisma";
 import { logger } from "./lib/logger";
+import { connectRedis, disconnectRedis } from "./lib/redis";
 
 const app = buildApp();
+let server: ReturnType<typeof app.listen> | undefined;
 
-const server = app.listen(env.PORT, () => {
-  logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
+async function start() {
+  if (env.REDIS_URL) await connectRedis();
+  server = app.listen(env.PORT, () => {
+    logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
+  });
+}
+void start().catch((err) => {
+  logger.error({ err }, "API startup failed");
+  process.exit(1);
 });
 
 // Graceful shutdown: stop accepting connections, finish in-flight requests,
@@ -20,13 +29,16 @@ async function shutdown(signal: string) {
   }, 10_000);
   forceExit.unref();
 
-  server.close(async (err) => {
+  const activeServer = server;
+  if (!activeServer) return;
+  activeServer.close(async (err) => {
     if (err) {
       logger.error({ err }, "Error during server close");
       process.exit(1);
     }
     try {
       await prisma.$disconnect();
+      await disconnectRedis();
       logger.info("Shutdown complete");
       process.exit(0);
     } catch (e) {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { buildApp } from "../../src/app";
 import { prisma } from "../../src/lib/prisma";
-import { resetDatabase } from "../helpers/db";
+import { categoryId, resetDatabase } from "../helpers/db";
 import { createAndLogin, type Session } from "../helpers/auth";
 import { createRequest } from "../helpers/requests";
 
@@ -34,7 +34,7 @@ describe("POST /api/v1/requests", () => {
       .send({
         title: "Laptop won't boot",
         description: "Black screen after the latest update.",
-        category: "HARDWARE",
+        categoryId: await categoryId("HARDWARE"),
       });
 
     expect(res.status).toBe(201);
@@ -65,7 +65,7 @@ describe("POST /api/v1/requests", () => {
       const res = await request(app)
         .post("/api/v1/requests")
         .set("Cookie", session.cookie)
-        .send({ title: "x", description: "y", category: "OTHER" });
+        .send({ title: "x", description: "y", categoryId: await categoryId("OTHER") });
       expect(res.status).toBe(403);
     }
   });
@@ -74,7 +74,7 @@ describe("POST /api/v1/requests", () => {
     const missing = await request(app)
       .post("/api/v1/requests")
       .set("Cookie", customerA.cookie)
-      .send({ description: "no title", category: "OTHER" });
+      .send({ description: "no title", categoryId: await categoryId("OTHER") });
     expect(missing.status).toBe(400);
 
     const unknown = await request(app)
@@ -83,7 +83,7 @@ describe("POST /api/v1/requests", () => {
       .send({
         title: "t",
         description: "d",
-        category: "OTHER",
+        categoryId: await categoryId("OTHER"),
         status: "RESOLVED",
       });
     expect(unknown.status).toBe(400);
@@ -95,7 +95,7 @@ describe("POST /api/v1/requests", () => {
       const body = {
         title: "Monitor flicker",
         description: "Screen flickers intermittently.",
-        category: "HARDWARE",
+        categoryId: await categoryId("HARDWARE"),
       };
 
       const first = await request(app)
@@ -117,12 +117,13 @@ describe("POST /api/v1/requests", () => {
 
     it("creates exactly one row for concurrent duplicates", async () => {
       const key = randomUUID();
+      const otherCategoryId = await categoryId("OTHER");
       const send = () =>
         request(app)
           .post("/api/v1/requests")
           .set("Cookie", customerA.cookie)
           .set("Idempotency-Key", key)
-          .send({ title: "Dup", description: "Concurrent", category: "OTHER" });
+          .send({ title: "Dup", description: "Concurrent", categoryId: otherCategoryId });
 
       const results = await Promise.all([send(), send(), send()]);
       const ok = results.filter((r) => r.status === 201 || r.status === 200);
@@ -137,7 +138,7 @@ describe("POST /api/v1/requests", () => {
         .post("/api/v1/requests")
         .set("Cookie", customerA.cookie)
         .set("Idempotency-Key", "not-a-uuid")
-        .send({ title: "t", description: "d", category: "OTHER" });
+        .send({ title: "t", description: "d", categoryId: await categoryId("OTHER") });
       expect(res.status).toBe(400);
     });
   });

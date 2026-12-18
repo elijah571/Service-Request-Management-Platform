@@ -5,14 +5,13 @@ import type {
   ServiceRequestDetail,
   RequestStatus,
   Priority,
-  Category,
 } from "../types";
 
 export interface RequestFilters {
   q?: string;
   status?: RequestStatus[];
   priority?: Priority;
-  category?: Category;
+  categoryId?: string;
   assigneeId?: string; // id or "unassigned"
   sortBy?: "createdAt" | "updatedAt" | "priority";
   sortOrder?: "asc" | "desc";
@@ -25,7 +24,7 @@ export function filtersToQuery(f: RequestFilters): string {
   if (f.q) p.set("q", f.q);
   if (f.status?.length) p.set("status", f.status.join(","));
   if (f.priority) p.set("priority", f.priority);
-  if (f.category) p.set("category", f.category);
+  if (f.categoryId) p.set("categoryId", f.categoryId);
   if (f.assigneeId) p.set("assigneeId", f.assigneeId);
   if (f.sortBy) p.set("sortBy", f.sortBy);
   if (f.sortOrder) p.set("sortOrder", f.sortOrder);
@@ -45,7 +44,7 @@ export const requestsApi = {
     body: {
       title: string;
       description: string;
-      category: Category;
+      categoryId: string;
       priority: Priority;
     },
     idempotencyKey: string,

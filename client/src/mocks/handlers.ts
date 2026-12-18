@@ -9,6 +9,7 @@ import type {
 import {
   users,
   requests,
+  categories,
   summaryOf,
   pendingCount,
   findUserByEmail,
@@ -151,6 +152,39 @@ export const handlers = [
   }),
 
   // ---- Requests ----
+  http.get(`${B}/categories`, ({ request }) => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    const includeInactive = new URL(request.url).searchParams.get("includeInactive") === "true";
+    if (includeInactive && u.role !== "ADMIN") return fail(403, "FORBIDDEN", "Admins only");
+    return data(categories.filter((category) => includeInactive || category.isActive));
+  }),
+  http.post(`${B}/categories`, async ({ request }) => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    if (u.role !== "ADMIN") return fail(403, "FORBIDDEN", "Admins only");
+    const body = (await request.json()) as { name: string; description?: string };
+    if (categories.some((category) => category.name.toLowerCase() === body.name.trim().toLowerCase())) {
+      return fail(409, "CATEGORY_NAME_TAKEN", "A category with this name already exists");
+    }
+    const now = new Date().toISOString();
+    const category = { id: crypto.randomUUID(), name: body.name.trim(), description: body.description ?? null, isActive: true, createdAt: now, updatedAt: now };
+    categories.push(category);
+    return data(category, 201);
+  }),
+  http.patch(`${B}/categories/:id`, async ({ request, params }) => {
+    const u = current();
+    if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
+    if (u.role !== "ADMIN") return fail(403, "FORBIDDEN", "Admins only");
+    const category = categories.find((item) => item.id === params.id);
+    if (!category) return fail(404, "NOT_FOUND", "Category not found");
+    const body = (await request.json()) as Partial<typeof category>;
+    if (body.name) category.name = body.name.trim();
+    if (body.description !== undefined) category.description = body.description;
+    if (body.isActive !== undefined) category.isActive = body.isActive;
+    category.updatedAt = new Date().toISOString();
+    return data(category);
+  }),
   http.get(`${B}/requests`, ({ request }) => {
     const u = current();
     if (!u) return fail(401, "UNAUTHORIZED", "Not signed in");
@@ -158,7 +192,7 @@ export const handlers = [
     const q = url.searchParams.get("q")?.toLowerCase();
     const statusList = url.searchParams.get("status")?.split(",").filter(Boolean) as RequestStatus[] | undefined;
     const priority = url.searchParams.get("priority");
-    const category = url.searchParams.get("category");
+    const categoryId = url.searchParams.get("categoryId");
     const assigneeId = url.searchParams.get("assigneeId");
     const sortBy = url.searchParams.get("sortBy") ?? "createdAt";
     const sortOrder = url.searchParams.get("sortOrder") ?? "desc";
@@ -169,7 +203,7 @@ export const handlers = [
     if (q) rows = rows.filter((r) => (r.title + " " + r.description).toLowerCase().includes(q));
     if (statusList?.length) rows = rows.filter((r) => statusList.includes(r.status));
     if (priority) rows = rows.filter((r) => r.priority === priority);
-    if (category) rows = rows.filter((r) => r.category === category);
+    if (categoryId) rows = rows.filter((r) => r.categoryId === categoryId);
     if (assigneeId) rows = rows.filter((r) => (assigneeId === "unassigned" ? !r.assignee : r.assignee?.id === assigneeId));
 
     rows = [...rows].sort((a, b) => {
@@ -199,14 +233,14 @@ export const handlers = [
       if (existing) return data(serialize(existing, u.role), 200);
     }
     const body = (await request.json()) as {
-      title: string; description: string; category: ServiceRequest["category"]; priority: ServiceRequest["priority"];
+      title: string; description: string; categoryId: string; priority: ServiceRequest["priority"];
     };
     const ref = Math.max(...requests.map((r) => Number(r.reference.slice(3)))) + 1;
     const id = `r-${ref}`;
     const nowIso = new Date().toISOString();
     const created: StoredRequest = {
       id, reference: `SR-${String(ref).padStart(5, "0")}`,
-      title: body.title, description: body.description, category: body.category, priority: body.priority,
+      title: body.title, description: body.description, categoryId: body.categoryId, category: categories.find((item) => item.id === body.categoryId)?.name ?? body.categoryId, priority: body.priority,
       status: "OPEN", version: 1, customer: summaryOf(u), assignee: null, latestNote: null,
       resolvedAt: null, createdAt: nowIso, updatedAt: nowIso,
       events: [{ id: `e-${Date.now()}`, type: "CREATED", actor: summaryOf(u), fromStatus: null, toStatus: "OPEN", fromAssignee: null, toAssignee: null, note: null, createdAt: nowIso }],

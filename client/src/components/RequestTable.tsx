@@ -32,7 +32,8 @@ export function RequestTable({
 }) {
   const staff = variant === "staff";
   return (
-    <table className="w-full table-auto overflow-hidden rounded-[10px] border border-line bg-surface" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
+    <div className="w-full overflow-x-auto rounded-[10px]">
+    <table className="w-full min-w-[760px] table-auto overflow-hidden rounded-[10px] border border-line bg-surface" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
       <thead>
         <tr>
           <th className={cn(TH, "rounded-tl-[10px]")}>Reference</th>
@@ -80,5 +81,6 @@ export function RequestTable({
         })}
       </tbody>
     </table>
+    </div>
   );
 }

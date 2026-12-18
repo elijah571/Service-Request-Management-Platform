@@ -46,21 +46,58 @@ export async function verifyCode(
   purpose: VerificationPurpose,
   input: string,
 ): Promise<VerifyResult> {
-  const code = await prisma.verificationCode.findFirst({
-    where: { userId, purpose, consumedAt: null },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!code) return { ok: false, reason: "invalid", attemptsLeft: 0 };
-  if (code.expiresAt.getTime() <= Date.now()) return { ok: false, reason: "expired", attemptsLeft: 0 };
-  if (code.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "too_many", attemptsLeft: 0 };
+  // A bounded retry handles a concurrent attempt changing the row between the
+  // read and conditional write. The database predicate is the concurrency gate.
+  for (let retry = 0; retry < 3; retry += 1) {
+    const code = await prisma.verificationCode.findFirst({
+      where: { userId, purpose, consumedAt: null },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!code) return { ok: false, reason: "invalid", attemptsLeft: 0 };
 
-  if (code.codeHash !== hash(input)) {
-    await prisma.verificationCode.update({ where: { id: code.id }, data: { attempts: { increment: 1 } } });
-    return { ok: false, reason: "invalid", attemptsLeft: Math.max(0, MAX_ATTEMPTS - (code.attempts + 1)) };
+    const now = new Date();
+    if (code.expiresAt <= now) return { ok: false, reason: "expired", attemptsLeft: 0 };
+    if (code.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "too_many", attemptsLeft: 0 };
+
+    if (code.codeHash === hash(input)) {
+      const consumed = await prisma.verificationCode.updateMany({
+        where: {
+          id: code.id,
+          codeHash: hash(input),
+          attempts: code.attempts,
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+      if (consumed.count === 1) return { ok: true, attemptsLeft: MAX_ATTEMPTS };
+      continue;
+    }
+
+    const incremented = await prisma.verificationCode.updateMany({
+      where: {
+        id: code.id,
+        AND: [
+          { attempts: code.attempts },
+          { attempts: { lt: MAX_ATTEMPTS } },
+        ],
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (incremented.count === 1) {
+      const attempts = code.attempts + 1;
+      return {
+        ok: false,
+        reason: attempts >= MAX_ATTEMPTS ? "too_many" : "invalid",
+        attemptsLeft: Math.max(0, MAX_ATTEMPTS - attempts),
+      };
+    }
   }
 
-  await prisma.verificationCode.update({ where: { id: code.id }, data: { consumedAt: new Date() } });
-  return { ok: true, attemptsLeft: MAX_ATTEMPTS };
+  // Concurrent attempts exhausted the retry budget; fail closed.
+  return { ok: false, reason: "too_many", attemptsLeft: 0 };
 }
 
 // Single-use, short-lived opaque token issued after a reset code is verified.
@@ -79,7 +116,7 @@ export async function consumeResetToken(rawToken: string): Promise<string | null
   });
   if (!row || row.expiresAt.getTime() <= Date.now()) return null;
   const updated = await prisma.verificationCode.updateMany({
-    where: { id: row.id, consumedAt: null },
+    where: { id: row.id, consumedAt: null, expiresAt: { gt: new Date() } },
     data: { consumedAt: new Date() },
   });
   if (updated.count === 0) return null; // lost a concurrent race

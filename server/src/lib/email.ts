@@ -29,16 +29,15 @@ interface Mail {
 export const outbox: Array<{ to: string; subject: string; text: string }> = [];
 
 /**
- * Sends an email. When SMTP is not configured (local dev, CI, tests), it logs
- * the message instead of sending, so flows keep working without a mail server.
- * Codes are never logged in production.
+ * Sends an email. When SMTP is not configured (local dev, CI, tests), it stores
+ * the message in the in-memory outbox; logs include metadata only, never codes.
  */
 export async function sendMail(mail: Mail): Promise<void> {
   const t = getTransporter();
   if (!t) {
     outbox.push({ to: mail.to, subject: mail.subject, text: mail.text });
     if (!env.isProduction && !env.isTest) {
-      logger.info({ to: mail.to, subject: mail.subject, body: mail.text }, "email (not sent — SMTP not configured)");
+      logger.info({ subject: mail.subject }, "email captured in local outbox (SMTP not configured)");
     }
     return;
   }

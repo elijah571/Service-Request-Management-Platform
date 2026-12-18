@@ -9,20 +9,13 @@ export const statusEnum = z.enum([
   "CANCELLED",
 ]);
 export const priorityEnum = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
-export const categoryEnum = z.enum([
-  "HARDWARE",
-  "SOFTWARE",
-  "NETWORK",
-  "ACCOUNT",
-  "BILLING",
-  "OTHER",
-]);
+export const categoryIdField = z.string().uuid();
 
 // --- Create ---------------------------------------------------------------
 export const createRequestSchema = z.strictObject({
   title: z.string().trim().min(1, "Title is required").max(150),
   description: z.string().trim().min(1, "Description is required").max(5000),
-  category: categoryEnum,
+  categoryId: categoryIdField,
   priority: priorityEnum.default("MEDIUM"),
 });
 export type CreateRequestInput = z.infer<typeof createRequestSchema>;
@@ -55,7 +48,7 @@ export const listRequestsQuery = z.strictObject({
     .transform((v) => (v && v.length > 0 ? v : undefined)),
   status: statusListField,
   priority: priorityEnum.optional(),
-  category: categoryEnum.optional(),
+  categoryId: categoryIdField.optional(),
   // A user id, or the literal "unassigned".
   assigneeId: z
     .union([z.literal("unassigned"), z.string().uuid()])

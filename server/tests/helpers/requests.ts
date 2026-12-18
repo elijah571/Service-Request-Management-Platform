@@ -1,11 +1,11 @@
 import request from "supertest";
 import type { Express } from "express";
 import type { Session } from "./auth";
+import { categoryId } from "./db";
 
 const DEFAULTS = {
   title: "Printer is broken",
   description: "The office printer keeps jamming on every job.",
-  category: "HARDWARE",
   priority: "MEDIUM",
 };
 
@@ -18,7 +18,7 @@ export async function createRequest(
   const res = await request(app)
     .post("/api/v1/requests")
     .set("Cookie", session.cookie)
-    .send({ ...DEFAULTS, ...overrides });
+    .send({ ...DEFAULTS, ...overrides, categoryId: await categoryId() });
   if (res.status !== 201) {
     throw new Error(
       `createRequest failed (${res.status}): ${JSON.stringify(res.body)}`,

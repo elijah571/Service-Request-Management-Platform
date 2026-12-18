@@ -11,6 +11,7 @@ database would pass while the real query leaks data.
 | Unit | Transition rules for every role/state; the scoping helper | Vitest |
 | Integration | Every endpoint over HTTP against real PostgreSQL: auth, validation, permissions, transactions, conflicts | Vitest + Supertest |
 | Security | Cross-customer isolation; agents limited to assigned requests (incl. after reassignment); admin-route guards; role injection; expired/tampered tokens | Integration suite |
+| Category administration | Admin-only writes; inactive filtering; duplicate-name conflicts; inactive category retains existing request links | `categories.test.ts` |
 | Session | Cookie flags; refresh rotation; reuse detection; logout; Origin check; rate limiting | Integration suite |
 
 ## Setup
@@ -63,8 +64,11 @@ npm run test:watch     # watch mode
 - Two concurrent status updates with the same version → exactly one succeeds.
 - Two concurrent creates with the same idempotency key → exactly one row.
 - A failed event insert rolls back the status/assignment change.
+- Inactive categories cannot be used for new requests and remain visible on
+  existing request details; only admins can create or deactivate categories.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs the type check and the full suite on every push
-and pull request, against a PostgreSQL 16 service container.
+`.github/workflows/ci.yml` audits dependencies, runs the strict type check and
+full suite against a PostgreSQL 16 service container, and builds the production
+API and client on every push and pull request.

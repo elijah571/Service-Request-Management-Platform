@@ -1,6 +1,5 @@
 import { Router } from "express";
 import * as controller from "./requests.controller";
-import { authenticate } from "../../middleware/authenticate";
 import { authorize } from "../../middleware/authorize";
 import { validate } from "../../middleware/validate";
 import {
@@ -12,9 +11,6 @@ import {
 } from "./requests.schemas";
 
 export const requestsRouter = Router();
-
-// Everything here requires a valid identity; scope + policy decide the rest.
-requestsRouter.use(authenticate);
 
 // Only customers submit requests.
 requestsRouter.post(

@@ -9,8 +9,15 @@ PostgreSQL database, and (from Phase 8) one React SPA. The full design,
 including the security and scalability reasoning, is in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+The course submission artifacts are linked here for review:
+[`ERD`](docs/ERD.md), [`engineering challenges`](docs/ENGINEERING_CHALLENGES.md),
+[`requirements traceability`](docs/REQUIREMENTS_TRACEABILITY.md),
+[`API collection`](docs/Service-Request-Platform.postman_collection.json),
+[`architecture decisions`](docs/decisions/), [`deployment runbook`](docs/DEPLOYMENT.md), [`testing guide`](docs/TESTING.md),
+and [`AI usage disclosure`](docs/AI_USAGE.md).
+
 - **Stack:** Node 22+, Express 5, TypeScript (strict), PostgreSQL 16, Prisma 7,
-  Zod, bcryptjs, JWT (HS256), pino, Helmet, Vitest + Supertest, OpenAPI/Swagger.
+  Zod, bcryptjs, JWT (HS256), Redis, pino, Helmet, Vitest + Supertest, OpenAPI/Swagger.
 - **API docs:** Swagger UI at `/api/docs`, raw spec at `/api/openapi.json`.
 
 ## Prerequisites
@@ -21,8 +28,20 @@ including the security and scalability reasoning, is in
 ## Quick start
 
 ```bash
-# 1. Start PostgreSQL (dev + test databases) on host port 5544
-docker compose up -d
+# One-command full stack: PostgreSQL, API, demo seed and React SPA
+docker compose up --build
+```
+
+Open <http://localhost:5173>. The API and interactive docs are available at
+<http://localhost:4000/api/docs>. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+for Compose behavior, hosted deployment, release checks, backup planning and
+operational limits.
+
+For running the API directly from Node during development:
+
+```bash
+# Start PostgreSQL (dev + test databases) on host port 5544
+docker compose up -d db
 
 # 2. Configure and install the API
 cd server
@@ -50,6 +69,11 @@ Open the interactive docs at <http://localhost:4000/api/docs>.
 > The default admin is `admin@koonage.test` / `ChangeMe_Admin123` (from
 > `.env.example`). Change these before any real deployment.
 
+The demo seed also creates `tunde@srm-demo.local` (admin),
+`aisha@srm-demo.local` (agent), and `ngozi@okaforpharmacy.ng` (customer), all
+with `SRM-Demo-2026!`. Demo accounts are local review fixtures; never expose
+them on a public deployment.
+
 ## Environment variables
 
 All variables are validated at startup; the API refuses to start if any are
@@ -58,12 +82,15 @@ missing or invalid. See [`server/.env.example`](server/.env.example).
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
+| `DIRECT_URL` | Optional schema-owner URL for migrations; keep separate from the runtime database role in production |
+| `REDIS_URL` | Redis cache and shared rate-limit store; required as `rediss://` in production |
 | `JWT_SECRET` | Access-token signing key (≥ 32 chars) |
 | `ACCESS_TOKEN_TTL` | Access-token lifetime (default `15m`) |
 | `REFRESH_TOKEN_TTL_DAYS` | Refresh-token lifetime in days (default `7`) |
 | `CORS_ORIGIN` | Allowed frontend origins (comma-separated); also used by the Origin check |
 | `TRUST_PROXY` | Number of proxies in front of the API (2 in production) |
 | `RATE_LIMIT_MAX` | Max auth attempts per window (default `10`) |
+| `GLOBAL_RATE_LIMIT_MAX` | Global API requests per IP per window (default `300`) |
 | `BCRYPT_COST` | bcrypt cost factor (default `12`) |
 | `NODE_ENV`, `PORT` | Runtime settings |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | First admin account (seed only) |
@@ -96,6 +123,7 @@ npm test
 ```
 docker-compose.yml     # local PostgreSQL (dev + test)
 docs/                  # architecture, testing and AI-usage notes
+docs/decisions/        # architecture decision records
 server/                # the API (see docs/ARCHITECTURE.md §6.1)
 vercel.json            # SPA hosting + /api/* rewrite to the API (Phase 8)
 render.yaml            # API + managed PostgreSQL blueprint

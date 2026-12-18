@@ -37,7 +37,7 @@ export function AdminDashboard() {
       <PageHeader title="Dashboard" right={
         <input value={search} onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && search && navigate(`/requests?q=${encodeURIComponent(search)}`)}
-          placeholder="Search all requests" className="h-9 w-72 rounded-md border border-line bg-surface px-3 text-[13px]" />
+          placeholder="Search all requests" className="h-9 w-full min-w-0 rounded-md border border-line bg-surface px-3 text-[13px] sm:w-72" />
       } />
       <PageBody className="space-y-6">
         {s && (

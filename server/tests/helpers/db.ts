@@ -4,6 +4,12 @@ import { prisma } from "../../src/lib/prisma";
 // starts clean. CASCADE handles the RESTRICT foreign keys for truncation.
 export async function resetDatabase() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "request_events","refresh_tokens","service_requests","users" RESTART IDENTITY CASCADE',
+    'TRUNCATE "request_events","refresh_tokens","service_requests","verification_codes","request_categories","users" RESTART IDENTITY CASCADE',
   );
+  await prisma.requestCategory.createMany({ data: ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"].map((name) => ({ name })) });
+}
+
+export async function categoryId(name = "HARDWARE") {
+  const category = await prisma.requestCategory.findUniqueOrThrow({ where: { name }, select: { id: true } });
+  return category.id;
 }

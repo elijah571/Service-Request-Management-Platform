@@ -150,6 +150,32 @@ describe("refresh rotation and reuse detection", () => {
     ]);
     expect([a, b].filter((r) => r.status === 200).length).toBeLessThanOrEqual(1);
   });
+  it("stops rotation once the family's absolute lifetime is reached and burns the family", async () => {
+    await createUser(CUSTOMER);
+    const j = (await loginAs(app, CUSTOMER.email, CUSTOMER.password)).jar;
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: CUSTOMER.email } });
+    // Back-date the hard family ceiling into the past; the sliding token is still valid.
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id },
+      data: { familyExpiresAt: new Date(Date.now() - 1000) },
+    });
+    const res = await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${j.srm_refresh}`);
+    expect(res.status).toBe(401);
+    // No active token survives: the family is revoked, forcing a fresh sign-in.
+    expect(await prisma.refreshToken.count({ where: { userId: user.id, revokedAt: null } })).toBe(0);
+  });
+  it("returns the same opaque message for every refresh failure (no token-state leak)", async () => {
+    const unknown = await request(app).post("/api/v1/auth/refresh").set("Cookie", "srm_refresh=not-a-real-token");
+    expect(unknown.status).toBe(401);
+    expect(unknown.body.error.message).toBe("Invalid session");
+
+    const j = await jar();
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${j.srm_refresh}`); // rotate
+    const reuse = await request(app).post("/api/v1/auth/refresh").set("Cookie", `srm_refresh=${j.srm_refresh}`); // replay
+    expect(reuse.status).toBe(401);
+    // Reuse must be indistinguishable from an unknown token.
+    expect(reuse.body.error.message).toBe(unknown.body.error.message);
+  });
 });
 
 describe("POST /api/v1/auth/logout", () => {

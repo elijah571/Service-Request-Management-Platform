@@ -8,12 +8,22 @@ import { env } from "../config/env";
 const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-api-key"]',
+  'req.headers["idempotency-key"]',
   'res.headers["set-cookie"]',
   "*.password",
   "*.passwordHash",
   "*.token",
   "*.refreshToken",
   "*.accessToken",
+  "*.resetToken",
+  "*.verificationCode",
+  "*.secret",
+  "*.JWT_SECRET",
+  "*.DATABASE_URL",
+  "*.DIRECT_URL",
+  "*.REDIS_URL",
+  "*.EMAIL_PASS",
 ];
 
 export const logger = pino({

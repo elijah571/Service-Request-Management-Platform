@@ -18,5 +18,79 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    container_name: srm-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backup:
+    image: postgres:16
+    container_name: srm-postgres-backup
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://srm_runtime:srm_runtime_local_only@db:5432/srm
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: "7"
+    volumes:
+      - ./scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+      - srm_backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command: "while true; do /usr/local/bin/backup-postgres.sh || exit 1; sleep 86400; done"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: "4000"
+      TRUST_PROXY: "0"
+      DATABASE_URL: postgresql://srm_runtime:srm_runtime_local_only@db:5432/srm?schema=public
+      DIRECT_URL: postgresql://srm:srm@db:5432/srm?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-compose-only-change-this-secret-0123456789
+      ACCESS_TOKEN_TTL: 15m
+      REFRESH_TOKEN_TTL_DAYS: "7"
+      CORS_ORIGIN: http://localhost:5173
+      RATE_LIMIT_MAX: "100"
+      BCRYPT_COST: "4"
+      SEED_ADMIN_EMAIL: admin@koonage.test
+      SEED_ADMIN_PASSWORD: ChangeMe_Admin123
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  web:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   srm_pgdata:
+  srm_backups:

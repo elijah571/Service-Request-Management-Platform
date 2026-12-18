@@ -56,10 +56,8 @@ const REQUEST_SCHEMA = {
     reference: { type: "string", example: "SR-00042" },
     title: { type: "string" },
     description: { type: "string" },
-    category: {
-      type: "string",
-      enum: ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"],
-    },
+    categoryId: { type: "string", format: "uuid" },
+    category: { type: "string", description: "Current category name" },
     priority: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "URGENT"] },
     status: {
       type: "string",
@@ -103,6 +101,18 @@ const PAGE_META = {
   },
 } as const;
 
+const CATEGORY_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    name: { type: "string", maxLength: 80 },
+    description: { type: "string", nullable: true },
+    isActive: { type: "boolean" },
+    createdAt: { type: "string", format: "date-time" },
+    updatedAt: { type: "string", format: "date-time" },
+  },
+} as const;
+
 function dataResponse(ref: string, description: string) {
   return {
     description,
@@ -142,6 +152,7 @@ export const openApiDocument = {
       User: USER_SCHEMA,
       ServiceRequest: REQUEST_SCHEMA,
       TimelineEvent: EVENT_SCHEMA,
+      RequestCategory: CATEGORY_SCHEMA,
       PageMeta: PAGE_META,
     },
   },
@@ -422,12 +433,9 @@ export const openApiDocument = {
             schema: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "URGENT"] },
           },
           {
-            name: "category",
+            name: "categoryId",
             in: "query",
-            schema: {
-              type: "string",
-              enum: ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"],
-            },
+            schema: { type: "string", format: "uuid" },
           },
           {
             name: "assigneeId",
@@ -494,14 +502,11 @@ export const openApiDocument = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["title", "description", "category"],
+                required: ["title", "description", "categoryId"],
                 properties: {
                   title: { type: "string", maxLength: 150 },
                   description: { type: "string", maxLength: 5000 },
-                  category: {
-                    type: "string",
-                    enum: ["HARDWARE", "SOFTWARE", "NETWORK", "ACCOUNT", "BILLING", "OTHER"],
-                  },
+                  categoryId: { type: "string", format: "uuid" },
                   priority: {
                     type: "string",
                     enum: ["LOW", "MEDIUM", "HIGH", "URGENT"],
@@ -520,7 +525,67 @@ export const openApiDocument = {
           ),
           "400": errorResponse("Validation error"),
           "403": errorResponse("Not a customer"),
+          "409": errorResponse("Idempotency-Key was reused with a different payload"),
         },
+      },
+    },
+    "/api/v1/categories": {
+      get: {
+        tags: ["Categories"],
+        summary: "List active request categories (admins may include inactive)",
+        parameters: [{ name: "includeInactive", in: "query", schema: { type: "boolean" } }],
+        responses: {
+          "200": {
+            description: "Categories",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { data: { type: "array", items: { $ref: "#/components/schemas/RequestCategory" } } },
+                },
+              },
+            },
+          },
+          "401": errorResponse("Not signed in"),
+          "403": errorResponse("Only admins may include inactive categories"),
+        },
+      },
+      post: {
+        tags: ["Categories"],
+        summary: "Create a request category (admin only)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name"],
+                properties: { name: { type: "string", minLength: 2, maxLength: 80 }, description: { type: "string", maxLength: 255 } },
+              },
+            },
+          },
+        },
+        responses: { "201": dataResponse("#/components/schemas/RequestCategory", "Created"), "403": errorResponse("Not an admin"), "409": errorResponse("Category name already exists") },
+      },
+    },
+    "/api/v1/categories/{id}": {
+      patch: {
+        tags: ["Categories"],
+        summary: "Update a category (admin only)",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                minProperties: 1,
+                properties: { name: { type: "string", minLength: 2, maxLength: 80 }, description: { type: "string", nullable: true, maxLength: 255 }, isActive: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        responses: { "200": dataResponse("#/components/schemas/RequestCategory", "Updated"), "403": errorResponse("Not an admin"), "404": errorResponse("Category not found"), "409": errorResponse("Category name already exists") },
       },
     },
     "/api/v1/requests/{id}": {

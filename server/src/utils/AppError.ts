@@ -6,6 +6,8 @@ export type ErrorCode =
   | 'FORBIDDEN_ORIGIN'
   | 'NOT_FOUND'
   | 'EMAIL_TAKEN'
+  | 'CATEGORY_NAME_TAKEN'
+  | 'IDEMPOTENCY_KEY_REUSED'
   | 'EMAIL_NOT_VERIFIED'
   | 'INVALID_CODE'
   | 'CODE_EXPIRED'
@@ -18,7 +20,8 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   | 'TOO_MANY_ATTEMPTS'
   | 'INTERNAL_ERROR'
-  | 'SERVICE_UNAVAILABLE';
+  | 'SERVICE_UNAVAILABLE'
+  | 'HTTPS_REQUIRED';
 
 export interface ErrorDetail {
   field?: string;
@@ -83,6 +86,14 @@ export class AppError extends Error {
     return new AppError(409, 'EMAIL_TAKEN', message);
   }
 
+  static categoryNameTaken(message = 'A category with this name already exists') {
+    return new AppError(409, 'CATEGORY_NAME_TAKEN', message);
+  }
+
+  static idempotencyKeyReused(message = 'This Idempotency-Key was already used with a different request body') {
+    return new AppError(409, 'IDEMPOTENCY_KEY_REUSED', message);
+  }
+
   static emailNotVerified(message = 'Verify your email to continue') {
     return new AppError(403, 'EMAIL_NOT_VERIFIED', message);
   }
@@ -131,5 +142,9 @@ export class AppError extends Error {
 
   static serviceUnavailable(message = 'Service temporarily unavailable') {
     return new AppError(503, 'SERVICE_UNAVAILABLE', message);
+  }
+
+  static httpsRequired() {
+    return new AppError(426, 'HTTPS_REQUIRED', 'Use HTTPS to access this service');
   }
 }

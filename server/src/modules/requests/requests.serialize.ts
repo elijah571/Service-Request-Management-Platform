@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client";
 export const requestInclude = {
   customer: { select: { id: true, name: true, email: true } },
   assignee: { select: { id: true, name: true, email: true } },
+  category: { select: { id: true, name: true } },
 } satisfies Prisma.ServiceRequestInclude;
 
 export const eventInclude = {
@@ -31,7 +32,8 @@ export function serializeRequest(r: RequestWithRelations) {
     reference: formatReference(r.referenceNo),
     title: r.title,
     description: r.description,
-    category: r.category,
+    categoryId: r.category.id,
+    category: r.category.name,
     priority: r.priority,
     status: r.status,
     version: r.version,

@@ -42,7 +42,7 @@ export const PRIORITY_META: Record<Priority, { label: string; level: number }> =
 
 export const PRIORITY_ORDER: Priority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"];
 
-export const CATEGORY_META: Record<Category, { label: string; icon: string }> = {
+export const CATEGORY_META: Record<string, { label: string; icon: string }> = {
   NETWORK: { label: "Network", icon: "wifi" },
   HARDWARE: { label: "Hardware", icon: "printer" },
   SOFTWARE: { label: "Software", icon: "monitor" },

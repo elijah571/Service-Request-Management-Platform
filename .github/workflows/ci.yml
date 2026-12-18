@@ -53,6 +53,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
       - name: Generate Prisma client
         run: npx prisma generate
 
@@ -61,6 +64,9 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Build production API
+        run: npm run build
 
   client:
     name: Client — type check, build & tests
@@ -79,6 +85,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
 
       - name: Build (type check + bundle)
         run: npm run build
