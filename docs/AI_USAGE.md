@@ -112,7 +112,26 @@ surface the SPA uses, so the frontend can run against the real API (set
   including authentication/account flows, request workflows, dashboards,
   categories, team management, and notifications.
 - Added tag-based cache invalidation and a per-test Redux store, removed the
-  React Query dependency, and updated the architecture notes.
+  React Query dependency, and updated the architecture notes. See `ADR-005`.
+
+## Phase 12 — Email, error handling & deployment (reviewed)
+- Branded HTML email templates for verification and password-reset codes (with a
+  plain-text fallback); SMTP is verified at startup so a misconfiguration is
+  logged immediately, with a specific warning when `EMAIL_FROM` does not match the
+  authenticated account (the common Gmail rejection cause).
+- Structured API error handling on the client (`ApiError`, `ApiErrorPayload`,
+  `serializeApiError`) so RTK Query stores normalised, serialisable errors.
+- Multi-origin CORS (`CORS_ORIGIN` accepts a comma-separated allowlist) with unit
+  and integration coverage.
+- Production bootstrap: `seed:admin` creates only the configured administrator
+  (12+ char password, never overwrites an existing account); the demo dataset is
+  blocked in production unless `SEED_ALLOW_DEMO=true` is set.
+- Deployment: SPA on Vercel with a single `client/vercel.json` (static `/api/*`
+  rewrite to the Render API + security headers), API on Render, managed PostgreSQL
+  on Neon. See `DEPLOYMENT.md`.
+- Verification throughout: server/client typecheck + build + full test suites,
+  the Postman collection run end-to-end via newman, and live smoke tests against
+  the deployed API (health/ready, CORS origin acceptance, auth, notifications).
 
 ## Decisions worth a human double-check
 - `bcryptjs` is used instead of native `bcrypt` to avoid node-gyp build failures

@@ -38,13 +38,15 @@ them for a public or shared environment.
 
 ## Hosted deployment
 
-The checked-in deployment targets are Vercel for the SPA and Render for the
-Dockerized Express API and managed PostgreSQL. `client/vercel.json` proxies
-`/api/*` to the API; `render.yaml` builds `server/Dockerfile`. Its entrypoint
-applies migrations, creates the configured initial admin without changing an
-existing account, and starts the API. Render gates traffic on `/api/ready`.
-Production also requires a TLS Redis connection and a trusted proxy hop count;
-the app refuses insecure requests and applies HSTS.
+The checked-in deployment targets are Vercel for the SPA, Render for the
+Dockerized Express API, and a managed PostgreSQL (the reference deployment uses
+Neon; Render PostgreSQL in `render.yaml` works the same way — set `DATABASE_URL`
+accordingly). `client/vercel.json` proxies `/api/*` to the API; `render.yaml`
+builds `server/Dockerfile`. Its entrypoint applies migrations, creates the
+configured initial admin without changing an existing account (`seed:admin`),
+and starts the API. Render gates traffic on `/api/ready`. Production also
+requires a TLS Redis connection and a trusted proxy hop count; the app refuses
+insecure requests and applies HSTS.
 
 1. Provision PostgreSQL, Redis with TLS, and the API. Set `DATABASE_URL` to a
    DML-only runtime database role, `DIRECT_URL` to a schema-owner role used only
@@ -71,6 +73,14 @@ the app refuses insecure requests and applies HSTS.
    bell shows unread activity, using non-demo accounts.
 5. Review migration output and error logs after release. A readiness failure
    should keep the API out of rotation while PostgreSQL or Redis is unavailable.
+
+**Seeding a review/demo environment.** The demo dataset (demo accounts and
+sample requests, all sharing `SRM-Demo-2026!`) is blocked in production by
+default. To populate a non-sensitive review environment intentionally, run the
+seed with `SEED_ALLOW_DEMO=true npm run seed`. These are shared-password accounts
+on a public URL: use them only for time-boxed review, and remove or rotate them
+before any real production use. For a real deployment, seed only the configured
+administrator with `npm run seed:admin`.
 
 Live URLs and evidence are environment-specific; this repository does not
 claim a currently deployed service.

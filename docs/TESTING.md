@@ -8,12 +8,13 @@ database would pass while the real query leaks data.
 
 | Level | What is tested | Tools |
 |---|---|---|
-| Unit | Transition rules for every role/state; the scoping helper | Vitest |
-| Integration | Every endpoint over HTTP against real PostgreSQL: auth, validation, permissions, transactions, conflicts | Vitest + Supertest |
+| Unit | Transition rules for every role/state; the scoping helper; CORS origin parsing | Vitest (`requests.policy.test.ts`, `corsOrigins.test.ts`) |
+| Integration | Every endpoint over HTTP against real PostgreSQL: auth, validation, permissions, transactions, conflicts, multi-origin CORS | Vitest + Supertest |
 | Security | Cross-customer isolation; agents limited to assigned requests (incl. after reassignment); admin-route guards; role injection; expired/tampered tokens | Integration suite |
 | Category administration | Admin-only writes; inactive filtering; duplicate-name conflicts; inactive category retains existing request links | `categories.test.ts` |
 | Session | Cookie flags; refresh rotation; reuse detection; absolute family cap; opaque errors; logout; Origin check; rate limiting | `auth.test.ts`, integration suite |
 | Notifications | Emission on new request, assignment and status/note changes; owner-scoped feed; unread filter; mark-read; auth required | `notifications.test.ts` (server), `NotificationBell.test.tsx` (client) |
+| Client (SPA) | RTK Query endpoints and cache behaviour, route guards, auth flows, token refresh, forms and components, against an MSW mock backend | Vitest + Testing Library + MSW (`client/src/**/*.test.{ts,tsx}`) |
 
 ## Setup
 
