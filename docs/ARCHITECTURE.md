@@ -788,7 +788,7 @@ flowchart LR
 | `GLOBAL_RATE_LIMIT_MAX` | API | Maximum requests per IP per rate-limit window (default `300`) |
 | `NODE_ENV`, `PORT` | API | Runtime settings |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Seed script | First admin account |
-The client needs no variables. It calls `/api` on its own origin, and `vercel.json` forwards those calls to the Render URL.
+The client needs no build-time variables. It calls `/api` on its own origin, and `client/vercel.json` rewrites those calls to the Render URL.
 
 All API variables are validated at startup. The app refuses to start if configuration is missing or invalid.
 
